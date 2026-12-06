@@ -16,17 +16,26 @@ import Insurance from './pages/Insurance.tsx';
 import Pharmacy from './pages/Pharmacy.tsx';
 import AadhaarVerify from './pages/AadhaarVerify.tsx';
 import Settings from './pages/Settings.tsx';
+import BookBed from './pages/BookBed.tsx';
+import BookingConfirm from './pages/BookingConfirm.tsx';
+import EmergencyStatus from './pages/EmergencyStatus.tsx';
+import MyActivity from './pages/MyActivity.tsx';
+import Notifications from './pages/Notifications.tsx';
+import StaffDashboard from './pages/StaffDashboard.tsx';
+import Records from './pages/Records.tsx';
 import { AuthProvider } from './components/AuthProvider.tsx';
 import { RequireAuth } from './components/RequireAuth.tsx';
 import { MobileOnly } from './components/MobileOnly.tsx';
 
 const protect = (page: ReactNode) => <RequireAuth>{page}</RequireAuth>;
+const staffOnly = (page: ReactNode) => <RequireAuth area="staff">{page}</RequireAuth>;
+const anyUser = (page: ReactNode) => <RequireAuth area="any">{page}</RequireAuth>;
 
 const App: React.FC = () => {
   return (
-    <MobileOnly>
-      <AuthProvider>
-        <Router>
+    <AuthProvider>
+      <Router>
+        <MobileOnly>
           <Routes>
             <Route path="/signup" element={<Signup />} />
             <Route path="/login" element={<Login />} />
@@ -34,6 +43,12 @@ const App: React.FC = () => {
             <Route path="/aadhaar" element={protect(<AadhaarVerify />)} />
             <Route path="/home" element={protect(<Home />)} />
             <Route path="/hospital/:id" element={protect(<HospitalDetail />)} />
+            <Route path="/hospital/:id/book" element={protect(<BookBed />)} />
+            <Route path="/bookings/:id" element={protect(<BookingConfirm />)} />
+            <Route path="/emergency/:id" element={protect(<EmergencyStatus />)} />
+            <Route path="/activity" element={protect(<MyActivity />)} />
+            <Route path="/records" element={protect(<Records />)} />
+            <Route path="/notifications" element={anyUser(<Notifications />)} />
             <Route path="/profile" element={protect(<Profile />)} />
             <Route path="/settings" element={protect(<Settings />)} />
             <Route path="/hospital" element={protect(<Emergency />)} />
@@ -42,11 +57,12 @@ const App: React.FC = () => {
             <Route path="/insurance" element={protect(<Insurance />)} />
             <Route path="/pharmacy" element={protect(<Pharmacy />)} />
             <Route path="/AmbulanceBooking" element={protect(<AmbulanceBooking />)} />
+            <Route path="/staff" element={staffOnly(<StaffDashboard />)} />
             <Route path="*" element={<Navigate to="/login" replace />} />
           </Routes>
-        </Router>
-      </AuthProvider>
-    </MobileOnly>
+        </MobileOnly>
+      </Router>
+    </AuthProvider>
   );
 };
 

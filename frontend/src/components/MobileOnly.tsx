@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Smartphone } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { useAuth } from "@/lib/auth";
 
 // Tablets and desktops. Landscape phones are wide but short, so they still get the app.
+// The hospital staff dashboard (and the login that leads to it) also works on large screens.
 const LARGE_SCREEN = "(min-width: 768px) and (min-height: 600px)";
 
-/** The app is designed for phones only; larger screens get a notice instead. */
+/** The patient app is designed for phones only; larger screens get a notice instead. */
 export function MobileOnly({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const { user } = useAuth();
   const [isLarge, setIsLarge] = useState(() => window.matchMedia(LARGE_SCREEN).matches);
 
   useEffect(() => {
@@ -16,7 +21,8 @@ export function MobileOnly({ children }: { children: ReactNode }) {
     return () => query.removeEventListener("change", onChange);
   }, []);
 
-  if (!isLarge) return <>{children}</>;
+  const staffArea = pathname.startsWith("/staff") || user?.role === "hospital_staff" || pathname === "/login";
+  if (!isLarge || staffArea) return <>{children}</>;
 
   return (
     <div className="min-h-dvh flex items-center justify-center p-6 bg-background">

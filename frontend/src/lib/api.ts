@@ -1,6 +1,27 @@
 import type {
   AadhaarOtpSent,
   AadhaarStatus,
+  Activity,
+  Admission,
+  BedAvailability,
+  BedCategory,
+  Booking,
+  ChatMessage,
+  ChatReply,
+  CreateBookingInput,
+  CreateEmergencyInput,
+  DocumentKind,
+  Emergency,
+  IntegrationConfig,
+  IntegrationEvent,
+  MedicalDocument,
+  SharedHealthRecord,
+  EmergencyDetail,
+  MedicineDetail,
+  MedicineSearch,
+  NotificationList,
+  StaffAnalytics,
+  StaffDashboard,
   AuthResult,
   DoctorSuggestions,
   EmergencyContact,
@@ -57,7 +78,7 @@ export const tokenStore = {
 
 // ---------- request core ----------
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 async function rawRequest<T>(method: Method, path: string, body?: unknown, auth = false): Promise<T> {
   const headers: Record<string, string> = {};
@@ -136,6 +157,8 @@ export interface NearbyHospitalsInput extends LatLng {
   radiusKm?: number;
   type?: "all" | "government" | "private";
   emergencyOnly?: boolean;
+  /** Only hospitals reporting a free bed right now */
+  bedsOnly?: boolean;
   limit?: number;
 }
 
@@ -189,7 +212,121 @@ export const api = {
   /** Without a location the backend uses the home location saved in the profile */
   suggestedDoctors: (from?: LatLng | null, radiusKm?: number) =>
     authRequest<DoctorSuggestions>("GET", `/users/me/suggested-doctors${queryString({ lat: from?.lat, lng: from?.lng, radiusKm })}`),
+
+  // Bed bookings
+  createBooking: (input: CreateBookingInput) => authRequest<{ booking: Booking }>("POST", "/users/me/bookings", input),
+  bookings: () => authRequest<{ bookings: Booking[] }>("GET", "/users/me/bookings"),
+  booking: (id: string) => authRequest<{ booking: Booking }>("GET", `/users/me/bookings/${id}`),
+  cancelBooking: (id: string) => authRequest<{ booking: Booking }>("POST", `/users/me/bookings/${id}/cancel`),
+
+  // Emergency requests
+  createEmergency: (input: CreateEmergencyInput) =>
+    authRequest<{ emergency: EmergencyDetail }>("POST", "/users/me/emergencies", input),
+  emergency: (id: string) => authRequest<{ emergency: EmergencyDetail }>("GET", `/users/me/emergencies/${id}`),
+  cancelEmergency: (id: string) => authRequest<{ emergency: EmergencyDetail }>("POST", `/users/me/emergencies/${id}/cancel`),
+  retryEmergency: (id: string) => authRequest<{ emergency: EmergencyDetail }>("POST", `/users/me/emergencies/${id}/retry`),
+
+  activity: () => authRequest<Activity>("GET", "/users/me/activity"),
+
+  // Notifications
+  notifications: () => authRequest<NotificationList>("GET", "/notifications"),
+  /** No ids marks everything as read */
+  markNotificationsRead: (ids: number[] = []) => authRequest<NotificationList>("POST", "/notifications/read", { ids }),
+
+  // Medicines
+  searchMedicines: (q: string) => authRequest<MedicineSearch>("GET", `/medicines/search${queryString({ q })}`),
+  medicine: (id: number) => authRequest<MedicineDetail>("GET", `/medicines/${id}`),
+
+  // AI assistant
+  assistantChat: (messages: ChatMessage[]) => authRequest<ChatReply>("POST", "/users/me/assistant/chat", { messages }),
+
+  // Hospital staff dashboard
+  staffDashboard: () => authRequest<StaffDashboard>("GET", "/staff/dashboard"),
+  staffSetBeds: (beds: { category: BedCategory; total: number; occupied: number }[]) =>
+    authRequest<{ beds: BedAvailability }>("PATCH", "/staff/beds", { beds }),
+  staffEmergencyAction: (id: string, action: "accept" | "en_route" | "arrived" | "admit" | "decline", note?: string) =>
+    authRequest<{ emergency: Emergency }>("POST", `/staff/emergencies/${id}/${action}`, { note }),
+  staffBookingAction: (id: string, action: "admit" | "reject", note?: string) =>
+    authRequest<{ booking: Booking }>("POST", `/staff/bookings/${id}/${action}`, { note }),
+  staffAdmissions: () => authRequest<{ admissions: Admission[] }>("GET", "/staff/admissions"),
+  staffDischarge: (id: string, note?: string) => authRequest<null>("POST", `/staff/admissions/${id}/discharge`, { note }),
+  staffAnalytics: (days = 7) => authRequest<StaffAnalytics>("GET", `/staff/analytics?days=${days}`),
 };
+
+/** fetch() with the access token, refreshing it once if it expired. For file uploads and downloads. */
+async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const send = () =>
+    fetch(`${BASE_URL}${path}`, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${tokenStore.access ?? ""}` } }).catch(() => {
+      throw new ApiError("NETWORK_ERROR", "Unable to reach the server. Please check your connection.", 0);
+    });
+  let res = await send();
+  if (res.status === 401) {
+    await refreshSession();
+    res = await send();
+  }
+  return res;
+}
+
+/** Turns an error JSON body into an ApiError. */
+async function failure(res: Response): Promise<ApiError> {
+  const json = await res.json().catch(() => null);
+  return new ApiError(json?.error?.code || "UNKNOWN_ERROR", json?.error?.message || "Something went wrong. Please try again.", res.status);
+}
+
+async function blobFrom(path: string): Promise<Blob> {
+  const res = await authFetch(path);
+  if (!res.ok) throw await failure(res);
+  return res.blob();
+}
+
+export const records = {
+  list: () => authRequest<{ documents: MedicalDocument[] }>("GET", "/users/me/documents"),
+  /** Uploads the raw file; the type comes from the file itself */
+  upload: async (file: File, meta: { kind: DocumentKind; title: string; documentDate?: string }) => {
+    const res = await authFetch(`/users/me/documents${queryString({ ...meta })}`, {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success) throw await failure(new Response(JSON.stringify(json), { status: res.status }));
+    return json.data as { document: MedicalDocument };
+  },
+  remove: (id: string) => authRequest<null>("DELETE", `/users/me/documents/${id}`),
+  file: (id: string) => blobFrom(`/users/me/documents/${id}/file`),
+
+  // Hospital staff: records shared with their hospital
+  staffRecord: (patientId: string) => authRequest<SharedHealthRecord>("GET", `/staff/patients/${patientId}/record`),
+  staffFile: (id: string) => blobFrom(`/staff/documents/${id}/file`),
+
+  // Hospital system (HIS / CRM) connection
+  integration: () => authRequest<{ config: IntegrationConfig | null; events: IntegrationEvent[] }>("GET", "/staff/integration"),
+  saveIntegration: (input: { endpointUrl: string; enabled: boolean; rotateSecret?: boolean }) =>
+    authRequest<{ config: IntegrationConfig }>("PUT", "/staff/integration", input),
+  testIntegration: () => authRequest<{ event: IntegrationEvent | null }>("POST", "/staff/integration/test"),
+};
+
+/** Opens a file (from records.file / staffFile) in a new tab. */
+export function openBlob(blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Opens the live-updates stream (Server-Sent Events) with the current access token. */
+export async function openEventStream(signal: AbortSignal): Promise<Response> {
+  const open = () =>
+    fetch(`${BASE_URL}/events`, {
+      headers: { Accept: "text/event-stream", Authorization: `Bearer ${tokenStore.access ?? ""}` },
+      signal,
+    });
+  let res = await open();
+  if (res.status === 401) {
+    await refreshSession();
+    res = await open();
+  }
+  return res;
+}
 
 /** User-facing text for any error (backend messages are plain language and safe to show). */
 export function errorMessage(err: unknown): string {

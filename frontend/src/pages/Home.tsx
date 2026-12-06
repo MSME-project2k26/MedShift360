@@ -1,42 +1,27 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, Siren, Sparkles, MapPin, ChevronRight, CalendarDays, X, Stethoscope, Building2 } from "lucide-react";
+import { Search, Siren, Sparkles, MapPin, ChevronRight, CalendarDays, X, Stethoscope, Building2, Bell, BedDouble, FileHeart } from "lucide-react";
 import { FaCapsules, FaHospital } from "react-icons/fa";
-import { IoDocumentText } from "react-icons/io5";
 import { RiRobot2Line } from "react-icons/ri";
 import { Spinner } from "@/components/ui/spinner";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { BottomNav } from "@/components/BottomNav";
 import { OwnershipBadge } from "@/components/PlaceCard";
+import { BedsBadge, StatusPill } from "@/components/care";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useCurrentLocation } from "@/lib/location";
+import { useLiveEvent } from "@/lib/realtime";
+import { formatDate, timeAgo } from "@/lib/format";
 import { initials } from "@/lib/utils";
-import type { Place } from "@/types/api";
+import type { Activity, Place } from "@/types/api";
 
 /** A suggested clinic with the kind of doctor it was picked for */
 type SuggestedDoctor = Place & { doctorTitle: string };
 
-/** e.g. "28 Sept 2026" for the date `days` days before today */
-function daysAgo(days: number) {
-  const date = new Date();
-  date.setDate(date.getDate() - days);
-  return date.toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" });
-}
-
-// Sample appointments until the bookings API exists. Dates are relative to
-// today so the section always looks recent. Newest first.
-const recentActivity = [
-  { id: 3, hospital: "MGM Hospital", visit: "Thyroid Checkup", date: daysAgo(2) },
-  { id: 2, hospital: "Apollo Hospital", visit: "Cardiac Checkup", date: daysAgo(6) },
-  { id: 1, hospital: "MGM Hospital", visit: "General Checkup", date: daysAgo(13) },
-];
-
 const quickActions = [
   { to: "/hospital", label: "Hospitals", icon: FaHospital },
   { to: "/pharmacy", label: "Pharmacy", icon: FaCapsules },
-  { to: "/insurance", label: "Insurance", icon: IoDocumentText },
+  { to: "/records", label: "Records", icon: FileHeart },
   { to: "/AiAssistant", label: "AI Help", icon: RiRobot2Line },
 ];
 
@@ -69,14 +54,17 @@ function SectionStatus({ loading, text }: { loading: boolean; text: string }) {
   );
 }
 
+const EMPTY_ACTIVITY: Activity = { activeEmergency: null, activeBooking: null, items: [] };
+
 const Home: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
   const { location } = useCurrentLocation();
   const [hospitals, setHospitals] = useState<Place[] | null>(null);
   const [doctors, setDoctors] = useState<SuggestedDoctor[] | null>(null);
+  const [activity, setActivity] = useState<Activity | null>(null);
+  const [unread, setUnread] = useState(0);
 
   const from = location.status === "ready" ? location.coords : null;
   const located = location.status !== "locating";
@@ -113,17 +101,27 @@ const Home: React.FC = () => {
     };
   }, [from, located]);
 
-  useEffect(() => {
-    if (open) {
-      // Redirect after 5 seconds
-      const timer = setTimeout(() => {
-        navigate("/AmbulanceBooking");
-      }, 5000);
+  // The patient's bookings and emergency requests
+  const loadActivity = () =>
+    api
+      .activity()
+      .then(setActivity)
+      .catch(() => setActivity(EMPTY_ACTIVITY));
 
-      // Cleanup if dialog is closed before timeout
-      return () => clearTimeout(timer);
-    }
-  }, [open, navigate]);
+  useEffect(() => {
+    void loadActivity();
+    api
+      .notifications()
+      .then((r) => setUnread(r.unreadCount))
+      .catch(() => undefined);
+  }, []);
+
+  useLiveEvent("booking.updated", () => void loadActivity());
+  useLiveEvent("emergency.updated", () => void loadActivity());
+  useLiveEvent("notification", () => setUnread((n) => n + 1));
+  useLiveEvent("beds.updated", ({ externalId, beds }) =>
+    setHospitals((current) => current && current.map((h) => (h.id === externalId ? { ...h, liveBeds: beds } : h))),
+  );
 
   const q = query.trim().toLowerCase();
   const matchedHospitals = (hospitals ?? []).filter(
@@ -142,14 +140,55 @@ const Home: React.FC = () => {
           <p className="text-sm text-muted-foreground">{greeting()},</p>
           <h1 className="text-xl font-semibold">{firstName || "Welcome"}</h1>
         </div>
-        <Link
-          to="/profile"
-          aria-label="Profile"
-          className="w-11 h-11 rounded-full bg-brand-soft text-brand! font-semibold flex items-center justify-center"
-        >
-          {user ? initials(user.fullName) : null}
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/notifications"
+            aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+            className="relative w-11 h-11 rounded-full bg-muted text-foreground! flex items-center justify-center"
+          >
+            <Bell size={20} />
+            {unread > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">
+                {unread > 9 ? "9+" : unread}
+              </span>
+            )}
+          </Link>
+          <Link
+            to="/profile"
+            aria-label="Profile"
+            className="w-11 h-11 rounded-full bg-brand-soft text-brand! font-semibold flex items-center justify-center"
+          >
+            {user ? initials(user.fullName) : null}
+          </Link>
+        </div>
       </div>
+
+      {/* Requests in progress */}
+      {activity?.activeEmergency && (
+        <Link to={`/emergency/${activity.activeEmergency.id}`} className="mt-4 rounded-2xl p-4 bg-red-600 text-white! flex items-center gap-3">
+          <Siren size={22} className="shrink-0 animate-pulse" />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold">Emergency in progress</p>
+            <p className="text-sm text-white/85 truncate">{activity.activeEmergency.statusText}</p>
+          </div>
+          <ChevronRight size={20} />
+        </Link>
+      )}
+      {activity?.activeBooking && (
+        <Link
+          to={`/bookings/${activity.activeBooking.id}`}
+          className="mt-4 rounded-2xl p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/50 text-foreground! flex items-center gap-3"
+        >
+          <BedDouble size={22} className="shrink-0 text-emerald-600" />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold">Bed booked · {activity.activeBooking.reference}</p>
+            <p className="text-sm text-muted-foreground truncate">
+              {activity.activeBooking.hospital.name} · {formatDate(activity.activeBooking.admissionDate)}
+            </p>
+          </div>
+          <ChevronRight size={20} />
+        </Link>
+      )}
 
       {/* Search */}
       <label className="mt-5 flex items-center gap-2 h-12 px-4 rounded-xl bg-muted text-muted-foreground focus-within:ring-2 focus-within:ring-brand">
@@ -177,11 +216,11 @@ const Home: React.FC = () => {
             </div>
             <div className="flex-1 min-w-0">
               <p className="font-semibold">Medical emergency?</p>
-              <p className="text-sm text-muted-foreground">Get the nearest ambulance now</p>
+              <p className="text-sm text-muted-foreground">Alert the nearest hospital with a free bed</p>
             </div>
             <button
               type="button"
-              onClick={() => setOpen(true)}
+              onClick={() => navigate("/AmbulanceBooking")}
               className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold cursor-pointer active:scale-95 transition-transform"
             >
               SOS
@@ -215,18 +254,35 @@ const Home: React.FC = () => {
           </Link>
 
           {/* Recent activity */}
-          <SectionHeader title="Recent Activity" />
-          <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-4 -mx-4 px-4 pb-1">
-            {recentActivity.map((item) => (
-              <div key={item.id} className="snap-start shrink-0 w-60 rounded-2xl p-4 bg-card border border-border">
-                <p className="font-semibold">{item.hospital}</p>
-                <p className="text-sm text-muted-foreground">{item.visit}</p>
-                <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-lg bg-brand-soft text-brand">
-                  <CalendarDays size={14} /> {item.date}
-                </p>
-              </div>
-            ))}
-          </div>
+          <SectionHeader title="Recent Activity" to={activity?.items.length ? "/activity" : undefined} />
+          {activity === null ? (
+            <SectionStatus loading text="Loading your bookings..." />
+          ) : activity.items.length === 0 ? (
+            <SectionStatus loading={false} text="No bookings yet. Book a bed at a hospital that shows free beds." />
+          ) : (
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-4 -mx-4 px-4 pb-1">
+              {activity.items.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.kind === "booking" ? `/bookings/${item.id}` : `/emergency/${item.id}`}
+                  className="snap-start shrink-0 w-60 rounded-2xl p-4 bg-card border border-border text-foreground!"
+                >
+                  <p className="font-semibold truncate">
+                    {item.kind === "booking" ? item.booking.hospital.name : item.emergency.hospital?.name ?? "Emergency request"}
+                  </p>
+                  <p className="text-sm text-muted-foreground truncate">
+                    {item.kind === "booking" ? `${item.booking.bedCategoryLabel} bed` : item.emergency.conditionLabel}
+                  </p>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-lg bg-brand-soft text-brand">
+                      <CalendarDays size={14} /> {timeAgo(item.at)}
+                    </span>
+                    <StatusPill status={item.status} />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </>
       )}
 
@@ -257,6 +313,11 @@ const Home: React.FC = () => {
                   <span className="flex items-center gap-1 shrink-0"><MapPin size={13} /> {hospital.distanceKm} km</span>
                   <OwnershipBadge place={hospital} />
                 </div>
+                {hospital.liveBeds && (
+                  <div className="mt-2">
+                    <BedsBadge beds={hospital.liveBeds} />
+                  </div>
+                )}
               </div>
             </button>
           ))}
@@ -288,31 +349,6 @@ const Home: React.FC = () => {
           ))}
         </div>
       )}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[calc(100%-2rem)] rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-red-600 text-xl text-center">Emergency Ambulance Booking</DialogTitle>
-
-            <div className="flex justify-center mt-3">
-              <Spinner className="size-12 text-red-600" />
-            </div>
-
-            <DialogDescription className="text-center mt-2">
-              Please wait while we process your request.
-              <br /><span className="text-sm">(Redirecting in 5 seconds)</span>
-            </DialogDescription>
-          </DialogHeader>
-
-          <DialogFooter className="flex justify-center items-center sm:justify-center">
-            <DialogClose asChild>
-              <Button variant="outline" className="w-full">
-                Cancel
-              </Button>
-            </DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <BottomNav />
     </div>

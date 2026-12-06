@@ -6,7 +6,7 @@ import { PiCrosshairDuotone } from "react-icons/pi";
 import { Badge } from "@/components/ui/badge"
 import { MdOutlineCoronavirus, MdOutlineHome, MdOutlineLightbulb, MdOutlineLocalHospital, MdOutlinePerson, MdOutlineShield, MdOutlineTimelapse, MdOutlineUploadFile } from "react-icons/md";
 import { RiMedicineBottleLine } from "react-icons/ri";
-import { LucideBellRing, Settings } from "lucide-react";
+import { ClipboardList, LucideBellRing, Settings } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { BottomNav } from "@/components/BottomNav";
 import { api, errorMessage } from "@/lib/api";
@@ -57,6 +57,14 @@ const Profile: React.FC = () => {
     <div className="whole-container">
       <div className="flex items-center justify-between pb-5">
         <h1 className="font-semibold text-lg">Profile</h1>
+        <div className="flex items-center gap-2">
+        <Link
+          to="/activity"
+          aria-label="My bookings and requests"
+          className="w-10 h-10 rounded-full bg-card border border-border flex items-center justify-center text-foreground!"
+        >
+          <ClipboardList size={20} />
+        </Link>
         <Link
           to="/settings"
           aria-label="Settings"
@@ -64,6 +72,7 @@ const Profile: React.FC = () => {
         >
           <Settings size={20} />
         </Link>
+        </div>
       </div>
 
       <div className="bg-white w-full rounded-2xl p-4 mb-5 shadow-md">

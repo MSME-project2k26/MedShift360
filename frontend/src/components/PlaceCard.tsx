@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Landmark, Building2, MapPin, Navigation, Phone, Siren, Stethoscope } from "lucide-react";
 import type { Place } from "@/types/api";
 import { cn, telHref } from "@/lib/utils";
+import { BedsBadge, DemoBadge } from "@/components/care";
 
 /** "Government" / "Private" chip. Ownership not tagged in the map data reads as "Likely private". */
 export function OwnershipBadge({ place }: { place: Place }) {
@@ -49,6 +50,8 @@ export function PlaceCard({ place, note }: { place: Place; note?: string }) {
             )}
             {isHospital && <OwnershipBadge place={place} />}
             {place.emergency && <EmergencyBadge />}
+            {place.liveBeds && <BedsBadge beds={place.liveBeds} />}
+            {place.liveBeds?.isDemo && <DemoBadge />}
           </div>
           {place.address && (
             <p className="text-xs text-muted-foreground mt-2 flex gap-1">

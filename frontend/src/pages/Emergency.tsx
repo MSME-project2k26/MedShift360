@@ -8,6 +8,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { PlaceCard } from "@/components/PlaceCard";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentLocation } from "@/lib/location";
+import { useLiveEvent } from "@/lib/realtime";
 import type { NearbyHospitals } from "@/types/api";
 
 type Filter = "all" | "government" | "private";
@@ -22,6 +23,7 @@ const Emergency: React.FC = () => {
   const { location, retry } = useCurrentLocation();
   const [filter, setFilter] = useState<Filter>("all");
   const [emergencyOnly, setEmergencyOnly] = useState(false);
+  const [bedsOnly, setBedsOnly] = useState(false);
   const [sliderKm, setSliderKm] = useState([10]);
   const [radiusKm, setRadiusKm] = useState(10); // applied when the slider is released
   const [data, setData] = useState<NearbyHospitals | null>(null);
@@ -37,14 +39,23 @@ const Emergency: React.FC = () => {
     setLoading(true);
     setError("");
     api
-      .nearbyHospitals({ ...coords, radiusKm, type: filter, emergencyOnly })
+      .nearbyHospitals({ ...coords, radiusKm, type: filter, emergencyOnly, bedsOnly })
       .then((result) => !cancelled && setData(result))
       .catch((err) => !cancelled && setError(errorMessage(err)))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [coords, radiusKm, filter, emergencyOnly, reloadKey]);
+  }, [coords, radiusKm, filter, emergencyOnly, bedsOnly, reloadKey]);
+
+  // Bed counts change live as hospitals admit and discharge patients
+  useLiveEvent("beds.updated", ({ externalId, beds }) => {
+    setData((current) =>
+      current && current.hospitals.some((h) => h.id === externalId)
+        ? { ...current, hospitals: current.hospitals.map((h) => (h.id === externalId ? { ...h, liveBeds: beds } : h)) }
+        : current,
+    );
+  });
 
   const markers = useMemo<MapMarker[]>(
     () =>
@@ -125,6 +136,10 @@ const Emergency: React.FC = () => {
             <input type="checkbox" checked={emergencyOnly} onChange={(e) => setEmergencyOnly(e.target.checked)} className="size-4 accent-red-600" />
             Only hospitals listed with 24/7 emergency
           </label>
+          <label className="mt-2 flex items-center gap-2 text-sm cursor-pointer w-fit">
+            <input type="checkbox" checked={bedsOnly} onChange={(e) => setBedsOnly(e.target.checked)} className="size-4 accent-emerald-600" />
+            Only hospitals with a free bed right now
+          </label>
 
           <div className="mt-4">
             <div className="flex justify-between text-sm mb-2">
@@ -159,17 +174,25 @@ const Emergency: React.FC = () => {
                   {loading && <Spinner className="size-3.5" />}
                   {data.hospitals.length
                     ? `Nearest ${data.hospitals.length} of ${data.counts[filter]} hospitals within ${data.radiusKm} km`
-                    : `No hospitals found within ${data.radiusKm} km. Try a larger distance.`}
+                    : bedsOnly
+                      ? `No hospital within ${data.radiusKm} km is reporting a free bed right now. Call 108 in an emergency.`
+                      : `No hospitals found within ${data.radiusKm} km. Try a larger distance.`}
                 </p>
                 {data.hospitals.map((h) => (
                   <PlaceCard key={h.id} place={h} />
                 ))}
                 <p className="text-[11px] text-muted-foreground text-center mt-2">
+                  {data.partial && "Map data is unavailable right now, so only government hospitals are listed. "}
                   Live data from{" "}
-                  <a href={data.source.url} target="_blank" rel="noreferrer" className="underline">
-                    {data.source.attribution}
-                  </a>
-                  . Please call before visiting.
+                  {data.sources.map((source, i) => (
+                    <span key={source.name}>
+                      {i > 0 && " and "}
+                      <a href={source.url} target="_blank" rel="noreferrer" className="underline">
+                        {source.attribution}
+                      </a>
+                    </span>
+                  ))}
+                  . Bed counts are shown for hospitals that update them in MedShift360. Please call before visiting.
                 </p>
               </>
             )}

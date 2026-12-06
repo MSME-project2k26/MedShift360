@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { api, SESSION_EXPIRED_EVENT, tokenStore } from "@/lib/api";
 import { AuthContext } from "@/lib/auth";
+import { closeLiveUpdates } from "@/lib/realtime";
 import type { AadhaarStatus, AuthResult, User } from "@/types/api";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -10,6 +11,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(() => Boolean(tokenStore.refresh));
 
   const clear = useCallback(() => {
+    closeLiveUpdates();
     tokenStore.clear();
     setUser(null);
     setAadhaar(null);

@@ -31,6 +31,8 @@ const nearbyHospitals = z.object({
     })
     .default('all'),
   emergencyOnly: queryBool,
+  // Only hospitals reporting a free bed in MedShift360 right now
+  bedsOnly: queryBool,
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 

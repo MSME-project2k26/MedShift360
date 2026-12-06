@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Accessibility, ArrowLeft, BedDouble, Clock, Globe, Mail, MapPin, Navigation, Phone, Siren, Stethoscope, Building2 } from "lucide-react";
+import { Accessibility, ArrowLeft, BedDouble, CalendarPlus, Radio, Clock, Globe, Mail, MapPin, Navigation, Phone, Siren, Stethoscope, Building2 } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import SmallMap from "@/components/ui/smallMap";
 import { BottomNav } from "@/components/BottomNav";
@@ -9,6 +9,9 @@ import { EmergencyBadge, OwnershipBadge } from "@/components/PlaceCard";
 import { telHref } from "@/lib/utils";
 import { api, errorMessage } from "@/lib/api";
 import { useCurrentLocation } from "@/lib/location";
+import { useLiveEvent } from "@/lib/realtime";
+import { timeAgo } from "@/lib/format";
+import { BedTable, DemoBadge } from "@/components/care";
 import type { HospitalDetailResult } from "@/types/api";
 
 /** "multi speciality" / "cardiac_surgery" -> "Multi speciality" / "Cardiac surgery" */
@@ -53,6 +56,10 @@ const HospitalDetail: React.FC = () => {
       cancelled = true;
     };
   }, [id, from, located]);
+
+  useLiveEvent("beds.updated", ({ externalId, beds }) => {
+    if (externalId === id) setData((current) => (current ? { ...current, hospital: { ...current.hospital, liveBeds: beds } } : current));
+  });
 
   const back = (
     <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-brand cursor-pointer">
@@ -116,6 +123,43 @@ const HospitalDetail: React.FC = () => {
 
       <SmallMap center={h.location} className="mt-4" />
 
+      {/* Live bed availability */}
+      {h.liveBeds ? (
+        <div className="mt-4 rounded-2xl bg-card border border-border p-4">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <p className="font-semibold flex items-center gap-2">
+              <BedDouble size={18} className="text-brand" /> Beds right now
+            </p>
+            <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+              <Radio size={12} className="text-emerald-500" /> Live
+              {h.liveBeds.updatedAt && ` · ${timeAgo(h.liveBeds.updatedAt)}`}
+            </span>
+          </div>
+          {h.liveBeds.isDemo && (
+            <div className="mb-3">
+              <DemoBadge />
+            </div>
+          )}
+          <BedTable availability={h.liveBeds} />
+          {h.liveBeds.acceptsBookings && (
+            <button
+              type="button"
+              disabled={h.liveBeds.totals.available === 0}
+              onClick={() => navigate(`/hospital/${h.id}/book`)}
+              className="mt-4 w-full h-11 rounded-xl bg-brand text-white font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <CalendarPlus size={16} /> {h.liveBeds.totals.available === 0 ? "No beds free to book" : "Book a bed"}
+            </button>
+          )}
+        </div>
+      ) : (
+        h.kind === "hospital" && (
+          <p className="mt-4 text-xs text-muted-foreground rounded-xl bg-muted p-3">
+            This hospital does not share live bed availability in MedShift360 yet. Please call to check for beds.
+          </p>
+        )
+      )}
+
       <div className="mt-4 rounded-2xl bg-card border border-border p-4 divide-y divide-border">
         <InfoRow icon={<MapPin size={18} />} label={h.distanceKm !== null ? `Address · ${h.distanceKm} km away` : "Address"}>
           {h.address || [h.district, h.state, h.pincode].filter(Boolean).join(", ") || "Not listed"}
@@ -176,7 +220,7 @@ const HospitalDetail: React.FC = () => {
       <p className="text-[11px] text-muted-foreground text-center mt-5">
         {h.ownershipSource === "assumed" && "Ownership is not listed for this hospital. "}
         Details from{" "}
-        <a href={h.osmUrl} target="_blank" rel="noreferrer" className="underline">{data.source.attribution}</a>. Please call to
+        <a href={h.sourceUrl} target="_blank" rel="noreferrer" className="underline">{data.source.attribution}</a>. Please call to
         confirm before visiting.
       </p>
 

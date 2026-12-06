@@ -13,9 +13,29 @@ const CONFLICT_MESSAGES = {
     'An emergency contact with this mobile number already exists.',
   ],
   caregiver_links_active_key: ['CAREGIVER_LINK_EXISTS', 'You are already a caregiver for this person.'],
+  bookings_one_active_key: [
+    'ACTIVE_BOOKING_EXISTS',
+    'You already have a confirmed bed booking. Cancel it before booking another bed.',
+  ],
+  emergency_requests_one_open_key: [
+    'EMERGENCY_ALREADY_OPEN',
+    'An emergency request is already in progress for this person.',
+  ],
+  hospital_staff_pkey: ['ALREADY_STAFF', 'This account is already linked to a hospital.'],
+};
+
+// SQLSTATEs raised by the functions in migration 002. The database message is plain language.
+const FUNCTION_ERRORS = {
+  MSB01: (msg) => ApiError.conflict('NO_BED_AVAILABLE', `${msg}. Please choose another bed type or hospital.`),
+  MSB02: (msg) => ApiError.badRequest('HOSPITAL_NOT_BOOKABLE', `${msg}. Please call the hospital directly.`),
+  MSB03: (msg) => ApiError.conflict('INVALID_STATE', `${msg}.`),
+  MSB04: (msg) => ApiError.notFound('NOT_FOUND', `${msg}.`),
+  MSB05: (msg) => ApiError.badRequest('INVALID_BED_COUNTS', `${msg}.`),
 };
 
 function mapDbError(error) {
+  if (FUNCTION_ERRORS[error.code]) return FUNCTION_ERRORS[error.code](error.message);
+
   // 23505 = unique_violation
   if (error.code === '23505') {
     const match = Object.keys(CONFLICT_MESSAGES).find((key) => (error.message || '').includes(key));

@@ -101,7 +101,7 @@ test('suggestions group conditions by specialty and add elderly care for seniors
 
 test('places query schemas apply defaults and limits', () => {
   const q = schemas.nearbyHospitals.parse({ lat: '13.08', lng: '80.27' });
-  assert.deepEqual(q, { lat: 13.08, lng: 80.27, radiusKm: 10, type: 'all', emergencyOnly: false, limit: 50 });
+  assert.deepEqual(q, { lat: 13.08, lng: 80.27, radiusKm: 10, type: 'all', emergencyOnly: false, bedsOnly: false, limit: 50 });
   assert.equal(schemas.nearbyHospitals.safeParse({ lat: '13', lng: '80', radiusKm: '80' }).success, false);
   assert.equal(schemas.nearbyHospitals.safeParse({ lat: '13', lng: '80', type: 'army' }).success, false);
   assert.equal(schemas.suggestedDoctors.safeParse({ lat: '13' }).success, false);

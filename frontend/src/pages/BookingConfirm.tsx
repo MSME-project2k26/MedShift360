@@ -1,117 +1,141 @@
-import React from "react";
-import {  NavLink } from "react-router-dom";
-import { IoHome, IoDocumentText } from "react-icons/io5";
-import { FaUser,FaCapsules, FaHospital } from "react-icons/fa";
+import React, { useEffect, useState } from "react";
+import { useLocation, useParams } from "react-router-dom";
+import { CalendarDays, CheckCircle2, Clock, Navigation, Phone } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { BottomNav } from "@/components/BottomNav";
+import { DemoBadge, PageHeader, StatusPill } from "@/components/care";
+import { api, errorMessage } from "@/lib/api";
+import { useLiveEvent } from "@/lib/realtime";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { telHref } from "@/lib/utils";
+import type { Booking } from "@/types/api";
 
+/** Booking confirmation and live status: reference, hospital, bed held until, cancel. */
 const BookingConfirm: React.FC = () => {
-  
+  const { id = "" } = useParams();
+  const justBooked = Boolean((useLocation().state as { justBooked?: boolean } | null)?.justBooked);
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+
+  const load = () =>
+    api
+      .booking(id)
+      .then((r) => setBooking(r.booking))
+      .catch((err) => setError(errorMessage(err)));
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Hospital admits / declines, or the hold expires
+  useLiveEvent("booking.updated", (b) => {
+    if (b.id === id) void load();
+  });
+
+  if (!booking) {
+    return (
+      <div className="whole-container">
+        <PageHeader title="Booking" />
+        <div className="mt-16 flex justify-center">{error ? <p className="form-error">{error}</p> : <Spinner className="size-12 text-brand" />}</div>
+      </div>
+    );
+  }
+
+  const cancel = async () => {
+    if (!window.confirm("Cancel this booking? The bed will be released for others.")) return;
+    setCancelling(true);
+    setError("");
+    try {
+      setBooking((await api.cancelBooking(id)).booking);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const h = booking.hospital;
+  const active = booking.status === "confirmed";
 
   return (
-    <div className="whole-container">
- <div className="flex items-center justify-center-safe mt-2 pb-5">
-          <h1 className="font-bold text-lg left-[3%] relative">Pharmacy</h1>
-           <NavLink to="/profile" className={({ isActive }) => ` w-[50px] h-[50px] rounded-[100px] bg-amber-300 left-[30%] relative flex justify-center items-center text-white transition-colors duration-200 ${isActive ? "text-sky-500" : "text-sky-800/70 hover:text-sky-800" }`}>
-            <p className="text-2xl "><FaUser /></p>
-          </NavLink>
+    <div className="whole-container pb-28!">
+      <PageHeader title="Bed booking" right={<StatusPill status={booking.status} />} />
+
+      {justBooked && active && (
+        <div className="mt-5 rounded-2xl p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900/50 flex gap-3">
+          <CheckCircle2 className="text-emerald-600 shrink-0" />
+          <div>
+            <p className="font-semibold">Your bed is booked</p>
+            <p className="text-sm text-muted-foreground">The hospital has been told. Show this reference at the front desk.</p>
+          </div>
         </div>
+      )}
 
+      <div className="mt-5 rounded-2xl bg-linear-to-br from-brand to-brand-strong text-white p-5 text-center">
+        <p className="text-sm text-white/80">Booking reference</p>
+        <p className="text-3xl font-bold tracking-widest mt-1">{booking.reference}</p>
+        <p className="text-sm mt-2">{booking.bedCategoryLabel}</p>
+      </div>
 
-      
-      <div className="flex flex-col mt-5">
-        <h3  className="font-bold text-2xl mb-4">Emergency Contacts</h3>
-
-        <div className="flex flex-col bg-white shadow-md w-1max h-max  p-3 rounded-2xl">
-          
-          <div className="flex flex-row items-center mb-4 ">
-            <div className="flex flex-row mx-3 w-100 border-b-2 pb-2 items-center gap-10">
-              <h4 className="text-md opacity-60">Policy Holder</h4>
-                <h4 className="text-lg font-bold">Arun Sharma</h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center mb-4 ">
-            <div className="flex flex-row mx-3 w-100 border-b-2 pb-2 items-center gap-10">
-              <h4 className="text-md opacity-60">Policy Number</h4>
-                <h4 className="text-lg font-bold">XY1729282</h4>
-            </div>
-          </div>
-
-            <div className="flex flex-row items-center mb-4 ">
-            <div className="flex flex-row mx-3 w-100 border-b-2 pb-2 items-center gap-10">
-              <h4 className="text-md opacity-60">Provider</h4>
-                <h4 className="text-lg font-bold">MedSecure</h4>
-            </div>
-          </div>
-
-            <div className="flex flex-row items-center mb-4 ">
-            <div className="flex flex-row mx-3 w-100 border-b-2 pb-2 items-center gap-10">
-              <h4 className="text-md opacity-60">Coverage</h4>
-                <h4 className="text-lg font-bold">Full Coverage</h4>
-            </div>
-          </div>
-
-            <div className="flex flex-row items-center mb-4 ">
-            <div className="flex flex-row mx-3 w-100 border-b-2 pb-2 items-center gap-10">
-              <h4 className="text-md opacity-60">Co-payment</h4>
-                <h4 className="text-lg font-bold">1000 per visit</h4>
-            </div>
-          </div>
-
-             <div className="flex flex-row items-center mb-4 ">
-            <div className="flex flex-row mx-3 w-100 border-b-2 pb-2 items-center gap-10">
-              <h4 className="text-md opacity-60">Deductible</h4>
-                <h4 className="text-lg font-bold">500 (Remaining: 250)</h4>
-            </div>
-          </div>
-
-             <div className="flex flex-row items-center mb-4 ">
-            <div className="flex flex-row mx-3 w-100  pb-2 items-center gap-10">
-              <h4 className="text-md opacity-60">Valid Until</h4>
-                <h4 className="text-lg font-bold">31/12/2025</h4>
-            </div>
-          </div>
-
+      <div className="mt-4 rounded-2xl bg-card border border-border p-4 flex flex-col gap-3">
+        <div>
+          <p className="font-semibold">{h.name}</p>
+          {h.address && <p className="text-sm text-muted-foreground">{h.address}</p>}
+          {h.isDemo && <div className="mt-2"><DemoBadge /></div>}
         </div>
-      </div>    
-
-       
-                 
-      {/* bottom spacer */}
-      <div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
+        <div className="grid grid-cols-2 gap-2">
+          {h.phone ? (
+            <a href={telHref(h.phone)} className="h-10 rounded-xl bg-brand text-white! text-sm font-semibold flex items-center justify-center gap-1.5">
+              <Phone size={15} /> Call
+            </a>
+          ) : (
+            <span className="h-10 rounded-xl bg-muted text-muted-foreground text-xs flex items-center justify-center">Phone not listed</span>
+          )}
+          <a href={h.directionsUrl} target="_blank" rel="noreferrer" className="h-10 rounded-xl bg-brand-soft text-brand! text-sm font-semibold flex items-center justify-center gap-1.5">
+            <Navigation size={15} /> Directions
+          </a>
+        </div>
+        <div className="text-sm flex flex-col gap-2 pt-1">
+          <p className="flex items-center gap-2"><CalendarDays size={16} className="text-brand" /> Admission: {formatDate(booking.admissionDate)}</p>
+          {active && (
+            <p className="flex items-center gap-2"><Clock size={16} className="text-brand" /> Bed held until {formatDateTime(booking.expiresAt)}</p>
+          )}
+          <p className="text-muted-foreground">Reason: {booking.reason}</p>
+          {booking.staffNote && <p className="text-muted-foreground">Note from hospital: {booking.staffNote}</p>}
+        </div>
       </div>
-      {/* Bottom Navbar */}
-   <div className="flex flex-row w-full fixed h-15 bg-white bottom-0 left-0 justify-around items-center border-t">
 
-        <NavLink to="/home">
-          <IoHome size={22} />
-          <p className="text-xs">Home</p>
-        </NavLink>
+      {booking.history && booking.history.length > 0 && (
+        <div className="mt-4 rounded-2xl bg-card border border-border p-4">
+          <p className="font-semibold mb-2 text-sm">Updates</p>
+          <ol className="flex flex-col gap-2">
+            {booking.history.map((step, i) => (
+              <li key={i} className="flex items-center justify-between gap-2 text-sm">
+                <StatusPill status={step.to} />
+                <span className="text-xs text-muted-foreground">{formatDateTime(step.at)}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
-        <NavLink to="/insurance">
-          <IoDocumentText size={22} />
-          <p className="text-xs">Insurance</p>
-        </NavLink>
+      {error && <p className="form-error mt-4">{error}</p>}
 
-        <NavLink to="/pharmacy">
-          <FaCapsules size={22} />
-          <p className="text-xs">Pharmacy</p>
-        </NavLink>
+      {active && (
+        <button
+          type="button"
+          onClick={cancel}
+          disabled={cancelling}
+          className="mt-5 w-full h-11 rounded-xl border border-red-200 dark:border-red-900 text-red-600 font-semibold cursor-pointer disabled:opacity-50"
+        >
+          {cancelling ? "Cancelling..." : "Cancel booking"}
+        </button>
+      )}
 
-        <NavLink to="/hospital">
-          <FaHospital size={22} />
-          <p className="text-xs">Hospitals</p>
-        </NavLink>
-
-      </div>
-      </div>
-          
-          
+      <BottomNav />
+    </div>
   );
 };
 

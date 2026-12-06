@@ -32,6 +32,8 @@ const schema = z.object({
   MSG91_AUTH_KEY: z.string().optional(),
   MSG91_OTP_TEMPLATE_ID: z.string().optional(),
   MSG91_CAREGIVER_TEMPLATE_ID: z.string().optional(),
+  // Optional: emergency alert to family (variables: name, location). Without it, family alerts are in-app only.
+  MSG91_EMERGENCY_TEMPLATE_ID: z.string().optional(),
 
   EMAIL_PROVIDER: z.enum(['console', 'smtp']).default('console'),
   SMTP_HOST: z.string().optional(),
@@ -47,6 +49,26 @@ const schema = z.object({
       'https://overpass-api.de/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.private.coffee/api/interpreter',
     ),
   PLACES_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).default(600),
+  // Live government hospitals (National Hospital Directory of India, public ArcGIS service). Empty disables it.
+  HOSPITAL_DIRECTORY_URL: z
+    .string()
+    .default('https://livingatlas.esri.in/server/rest/services/LivingAtlas/IND_Hospital_Directory/MapServer/0'),
+  // Road routes and travel times (OSRM). The public demo server is fine for development; self-host for production.
+  OSRM_URL: z.string().default('https://router.project-osrm.org'),
+  // Public base URL of this API (used in signed document links sent to hospital systems)
+  PUBLIC_API_URL: z.string().url().optional(),
+
+  // Bed bookings and emergencies
+  BOOKING_HOLD_HOURS: z.coerce.number().int().min(1).max(72).default(6),
+  EMERGENCY_SEARCH_RADIUS_KM: z.coerce.number().min(1).max(200).default(50),
+  // A hospital that has not accepted an emergency in this time is skipped and the next one is tried
+  EMERGENCY_ACCEPT_TIMEOUT_SECONDS: z.coerce.number().int().min(30).default(180),
+  // Development only: randomly admits/discharges patients at demo hospitals so live updates can be seen
+  BED_SIMULATOR: bool,
+
+  // AI health assistant (Claude). Without a key the assistant endpoint returns 503.
+  ANTHROPIC_API_KEY: z.string().optional(),
+  AI_MODEL: z.string().default('claude-opus-5-5'),
 
   AADHAAR_PROVIDER: z.enum(['mock']).default('mock'),
   AADHAAR_HASH_SECRET: z.string().min(32),
@@ -65,8 +87,17 @@ env.isProduction = env.NODE_ENV === 'production';
 env.corsOrigins = env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 // The OTP is only ever echoed back outside production
 env.echoOtp = env.OTP_DEV_ECHO && !env.isProduction;
+env.PUBLIC_API_URL = (env.PUBLIC_API_URL || `http://localhost:${env.PORT}/api/v1`).replace(/\/$/, '');
+env.aiEnabled = Boolean(env.ANTHROPIC_API_KEY);
+env.bedSimulator = env.BED_SIMULATOR && !env.isProduction;
+env.aiEnabled = Boolean(env.ANTHROPIC_API_KEY);
+env.bedSimulator = env.BED_SIMULATOR && !env.isProduction;
 env.overpassUrls = env.OVERPASS_URLS.split(',').map((u) => u.trim()).filter(Boolean);
-env.msg91Templates = { otp: env.MSG91_OTP_TEMPLATE_ID, caregiver_link: env.MSG91_CAREGIVER_TEMPLATE_ID };
+env.msg91Templates = {
+  otp: env.MSG91_OTP_TEMPLATE_ID,
+  caregiver_link: env.MSG91_CAREGIVER_TEMPLATE_ID,
+  emergency_alert: env.MSG91_EMERGENCY_TEMPLATE_ID,
+};
 
 if (env.isProduction) {
   const unsafe = [];

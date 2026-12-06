@@ -33,6 +33,18 @@ module.exports = {
     limit: 120,
     message: 'Too many searches. Please wait a few minutes and try again.',
   }),
+  // Each emergency request alerts hospitals and family; stop accidental repeats
+  emergencyLimiter: limiter({
+    windowMinutes: 15,
+    limit: 10,
+    message: 'Too many emergency requests. Please call 108 directly.',
+  }),
+  // AI assistant calls cost money per message
+  assistantLimiter: limiter({
+    windowMinutes: 15,
+    limit: 40,
+    message: 'You have sent many messages to the assistant. Please wait a few minutes.',
+  }),
   otpLimiter: limiter({
     windowMinutes: 15,
     limit: 15,

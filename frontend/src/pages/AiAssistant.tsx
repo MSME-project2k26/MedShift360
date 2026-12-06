@@ -1,115 +1,140 @@
-import React from "react";
-import { NavLink } from "react-router-dom";
-import { FaRegIdCard } from "react-icons/fa6";
-import { IoHome, IoDocumentText } from "react-icons/io5";
-import { FaUser,FaCapsules, FaHospital } from "react-icons/fa";
-import { MdOutlineLightbulb, MdOutlineLocalHospital, MdOutlinePerson } from "react-icons/md";
+import React, { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { Bot, Send, Siren } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Spinner } from "@/components/ui/spinner";
+import { BottomNav } from "@/components/BottomNav";
+import { api, errorMessage } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import type { ChatMessage } from "@/types/api";
 
-import { LucideBellRing } from "lucide-react";
+const STARTERS = [
+  "What should I eat to control my blood sugar?",
+  "Can I take paracetamol with my medicines?",
+  "What are the warning signs of a stroke?",
+  "How do I book a hospital bed in this app?",
+];
+
+// Only the most recent turns are sent with each question
+const HISTORY_LIMIT = 12;
+
+/** AI health assistant (Claude), personalised with the patient's profile. Not stored on the server. */
 const AiAssistant: React.FC = () => {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const endRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, sending]);
 
+  const send = async (text: string) => {
+    const content = text.trim();
+    if (!content || sending) return;
+    const next: ChatMessage[] = [...messages, { role: "user", content }];
+    setMessages(next);
+    setInput("");
+    setSending(true);
+    setError("");
+    try {
+      // The conversation sent must start with the patient's message
+      let history = next.slice(-HISTORY_LIMIT);
+      while (history.length && history[0].role !== "user") history = history.slice(1);
+      const { reply } = await api.assistantChat(history);
+      setMessages((m) => [...m, { role: "assistant", content: reply }]);
+    } catch (err) {
+      setError(errorMessage(err));
+      // Let the patient edit and resend the failed message
+      setMessages((m) => m.slice(0, -1));
+      setInput(content);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void send(input);
+  };
 
   return (
-    <div className="whole-container">
-     <div className="flex items-center justify-center-safe mt-2 pb-5">
-          <h1 className="font-bold text-lg left-[3%] relative">Pharmacy</h1>
-           <NavLink to="/profile" className={({ isActive }) => ` w-[50px] h-[50px] rounded-[100px] bg-amber-300 left-[30%] relative flex justify-center items-center text-white transition-colors duration-200 ${isActive ? "text-sky-500" : "text-sky-800/70 hover:text-sky-800" }`}>
-            <p className="text-2xl "><FaUser /></p>
-          </NavLink>
+    <div className="whole-container pb-44!">
+      <h1 className="text-xl font-semibold flex items-center gap-2">
+        <Bot className="text-brand" /> Health assistant
+      </h1>
+      <p className="text-sm text-muted-foreground">General health information, personalised with your profile. Not a doctor.</p>
+
+      <Link
+        to="/AmbulanceBooking"
+        className="mt-4 rounded-xl p-3 bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/50 text-sm text-foreground! flex items-center gap-2"
+      >
+        <Siren size={16} className="text-red-600 shrink-0" /> Emergency? Call 108 or tap here for SOS.
+      </Link>
+
+      {messages.length === 0 && (
+        <div className="mt-6 flex flex-col gap-2">
+          <p className="text-sm font-medium">Try asking</p>
+          {STARTERS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => send(s)}
+              className="text-left rounded-xl bg-brand-soft text-brand px-4 py-3 text-sm cursor-pointer"
+            >
+              {s}
+            </button>
+          ))}
         </div>
+      )}
 
-
-        <h3  className="font-bold text-2xl mb-4">Health Score</h3>
-      <div className="healthScore flex gap-6">
-          <div className="w-50 p-3 h-22 bg-sky-200 rounded-2xl flex flex-col items-center">
-            <h3 className="text-sky-950">Health Score</h3>
-            <h1 className="text-sky-950 text-4xl font-bold">88</h1>
+      <div className="mt-5 flex flex-col gap-3">
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={cn(
+              "max-w-[85%] rounded-2xl px-4 py-3 text-sm whitespace-pre-wrap",
+              m.role === "user" ? "self-end bg-brand text-white rounded-br-md" : "self-start bg-card border border-border rounded-bl-md",
+            )}
+          >
+            {m.content}
           </div>
-          <div className="w-50 p-3 h-22 bg-white shadow-md rounded-2xl flex flex-row items-center">
-               <h3 className="text-sky-400 text-2xl"><FaRegIdCard/></h3>
-                 <h3 className="text-black mx-3 font-bold text-center">Medical ID Card</h3>
+        ))}
+        {sending && (
+          <div className="self-start rounded-2xl px-4 py-3 bg-card border border-border flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner className="size-4 text-brand" /> Thinking...
           </div>
+        )}
+        {error && <p className="form-error">{error}</p>}
+        <div ref={endRef} />
       </div>
 
-          
-      <div className="flex flex-col mt-5">
-        <h3  className="font-bold text-2xl mb-4">AI Insights</h3>
-
-        <div className="flex flex-col bg-white shadow-md w-1max h-max  p-3 rounded-2xl"
-         style={{
-          background: "linear-gradient(114deg, rgba(189, 230, 255, 0.48) 0.92%, #FBFBFB 100%)",
-        }}>
-
-                   
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineLightbulb/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Lifestyle Tip: <span className="font-thin"> Reduce sodium intake to help manage hypertension</span></h4>
-            </div>
-          </div>
-                             
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineLocalHospital/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Nearby Hospital: <span className="font-thin"> Apollo Hospital(5km away, 12 beds available)</span></h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlinePerson/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Doctor Suggestion: <span className="font-thin"> Dr. Verma, Cardiologist, is highly rated.</span></h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-green-500 mx-3"><LucideBellRing/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold ">Alert Status: <span className="font-thin"> All system normal</span></h4>
-            </div>
-          </div>
+      <form
+        onSubmit={submit}
+        className="fixed inset-x-0 bottom-[calc(58px+env(safe-area-inset-bottom))] z-10 bg-background/95 backdrop-blur border-t border-border"
+      >
+        <div className="max-w-[480px] mx-auto px-4 py-3 flex gap-2">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            maxLength={4000}
+            placeholder="Ask a health question..."
+            className="flex-1 h-11 rounded-xl border border-input bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-brand"
+          />
+          <button
+            type="submit"
+            aria-label="Send"
+            disabled={sending || !input.trim()}
+            className="w-11 h-11 rounded-xl bg-brand text-white flex items-center justify-center cursor-pointer disabled:opacity-50"
+          >
+            <Send size={18} />
+          </button>
         </div>
-      </div>      
-      
+      </form>
 
-                 
-      {/* bottom spacer */}
-      <div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-      </div>
-      {/* Bottom Navbar */}
-   <div className="flex flex-row w-full fixed h-15 bg-white bottom-0 left-0 justify-around items-center border-t">
-
-        <NavLink to="/home">
-          <IoHome size={22} />
-          <p className="text-xs">Home</p>
-        </NavLink>
-
-        <NavLink to="/insurance">
-          <IoDocumentText size={22} />
-          <p className="text-xs">Insurance</p>
-        </NavLink>
-
-        <NavLink to="/pharmacy">
-          <FaCapsules size={22} />
-          <p className="text-xs">Pharmacy</p>
-        </NavLink>
-
-        <NavLink to="/hospital">
-          <FaHospital size={22} />
-          <p className="text-xs">Hospitals</p>
-        </NavLink>
-
-      </div>
-      </div>
-          
-          
+      <BottomNav />
+    </div>
   );
 };
 

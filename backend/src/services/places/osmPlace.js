@@ -126,7 +126,10 @@ function toPlace(element, origin) {
     specialities: splitList(tags['healthcare:speciality']),
     wheelchair: first(tags.wheelchair),
     description: first(tags.description),
+    facilityType: null,
     directionsUrl: directionsUrl(location),
+    source: 'osm',
+    sourceUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
     osmUrl: `https://www.openstreetmap.org/${element.type}/${element.id}`,
   };
 }
