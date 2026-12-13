@@ -9,8 +9,6 @@ import { api, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { OtpState } from "./Otp";
 
-import "../App.css";
-
 /** "234567890123" -> "2345 6789 0123" while typing */
 function formatAadhaar(value: string) {
   return value.replace(/\D/g, "").slice(0, 12).replace(/(\d{4})(?=\d)/g, "$1 ");
@@ -62,7 +60,7 @@ const AadhaarVerify = () => {
       </div>
 
       {aadhaar?.isVerified ? (
-        <div className="flex flex-col items-center gap-3 bg-white rounded-2xl p-5 shadow-md">
+        <div className="flex flex-col items-center gap-3 bg-card border border-border rounded-2xl p-5">
           <p className="text-4xl text-green-600"><MdVerified /></p>
           <p className="font-bold text-lg">{aadhaar.aadhaarMasked}</p>
           <Badge className="bg-green-600 text-white rounded-full">Verified</Badge>

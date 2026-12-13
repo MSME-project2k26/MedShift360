@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, HeartPulse, Info, LocateFixed, RefreshCw } from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
-import { BottomNav } from "@/components/BottomNav";
+import { Link } from "react-router-dom";
+import { HeartPulse, Info, LocateFixed } from "lucide-react";
+import { ErrorState, LoadingState, Page, PageHeader } from "@/components/page";
 import { PlaceCard } from "@/components/PlaceCard";
-import { api, errorMessage } from "@/lib/api";
+import { useSuggestedDoctors } from "@/hooks/queries";
+import { errorMessage } from "@/lib/api";
 import { useCurrentLocation } from "@/lib/location";
-import type { DoctorSuggestions, MatchedBy } from "@/types/api";
+import type { MatchedBy } from "@/types/api";
 
 const MATCH_NOTE: Record<MatchedBy, string> = {
   speciality_tag: "Listed with this speciality",
@@ -16,63 +15,29 @@ const MATCH_NOTE: Record<MatchedBy, string> = {
 };
 
 /** Doctors, clinics and hospitals near the patient for the conditions in their profile. */
-const Suggestion: React.FC = () => {
-  const navigate = useNavigate();
-  const { location, retry } = useCurrentLocation();
-  const [data, setData] = useState<DoctorSuggestions | null>(null);
-  const [error, setError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
-
-  const from = location.status === "ready" ? location.coords : null;
-  const located = location.status !== "locating";
-
-  useEffect(() => {
-    if (!located) return;
-    let cancelled = false;
-    setError("");
-    // Without a device location the backend falls back to the saved home location
-    api
-      .suggestedDoctors(from, 10)
-      .then((result) => !cancelled && setData(result))
-      .catch((err) => !cancelled && setError(errorMessage(err)));
-    return () => {
-      cancelled = true;
-    };
-  }, [from, located, reloadKey]);
+const Suggestion = () => {
+  const { location, coords, located, retry } = useCurrentLocation();
+  // Without a device location the backend falls back to the saved home location
+  const { data, error, refetch } = useSuggestedDoctors(coords, 10, located);
 
   return (
-    <div className="whole-container pb-28!">
-      <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-brand cursor-pointer">
-        <ArrowLeft size={16} /> Back
-      </button>
-      <h1 className="text-xl font-semibold mt-3">Suggested doctors</h1>
-      <p className="text-sm text-muted-foreground">Specialists near you for your health conditions</p>
+    <Page>
+      <PageHeader back title="Suggested doctors" subtitle="Specialists near you for your health conditions" />
 
-      {!data && !error && (
-        <div className="mt-16 flex flex-col items-center gap-3 text-muted-foreground">
-          <Spinner className="size-10 text-brand" />
-          <p className="text-sm">{located ? "Finding doctors near you..." : "Finding your location..."}</p>
-        </div>
-      )}
+      {!data && !error && <LoadingState text={located ? "Finding doctors near you..." : "Finding your location..."} />}
 
       {error && (
-        <div className="mt-6 rounded-2xl p-4 bg-muted text-center">
-          <LocateFixed className="mx-auto text-brand" />
-          <p className="text-sm mt-2">{error}</p>
-          <button
-            type="button"
-            onClick={() => (location.status === "error" ? retry() : setReloadKey((k) => k + 1))}
-            className="mt-3 inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-brand text-white text-sm font-semibold cursor-pointer"
-          >
-            <RefreshCw size={15} /> Try again
-          </button>
-        </div>
+        <ErrorState
+          icon={LocateFixed}
+          message={errorMessage(error)}
+          onRetry={() => void (location.status === "error" ? retry() : refetch())}
+        />
       )}
 
       {data && (
         <>
           {/* Conditions the suggestions are based on */}
-          <div className="mt-4 rounded-2xl p-4 bg-brand-soft">
+          <div className="rounded-2xl p-4 bg-brand-soft">
             <p className="text-sm font-semibold flex items-center gap-2">
               <HeartPulse size={16} className="text-brand" /> Your health conditions
             </p>
@@ -131,8 +96,7 @@ const Suggestion: React.FC = () => {
         </>
       )}
 
-      <BottomNav />
-    </div>
+    </Page>
   );
 };
 

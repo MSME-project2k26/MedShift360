@@ -7,6 +7,7 @@ import type {
   Gender,
   HospitalDetailResult,
   LatLng,
+  MedicalSummary,
   NearbyHospitals,
   PatientProfile,
   MeResult,
@@ -169,6 +170,7 @@ export const api = {
   /** Send only the fields to change; null clears an optional field. */
   updateProfile: (patch: Partial<PatientProfile> & { fullName?: string }) =>
     authRequest<ProfileResult>("PATCH", "/users/me/profile", patch),
+  medicalSummary: () => authRequest<MedicalSummary>("GET", "/users/me/medical-summary"),
 
   // Aadhaar verification (for the logged-in user)
   aadhaarStatus: () => authRequest<AadhaarStatus>("GET", "/users/me/aadhaar"),

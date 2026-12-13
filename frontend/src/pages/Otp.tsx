@@ -11,8 +11,6 @@ import { api, ApiError, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { AadhaarOtpSent, Gender, OtpSent } from "@/types/api";
 
-import "../App.css";
-
 export interface SignupForm {
   fullName: string;
   phone: string;

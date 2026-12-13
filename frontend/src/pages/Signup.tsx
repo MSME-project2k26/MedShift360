@@ -14,8 +14,6 @@ import { useAuth } from "@/lib/auth";
 import type { Gender } from "@/types/api";
 import type { OtpState } from "./Otp";
 
-import '../App.css'; // adjust path if needed
-
 const today = new Date().toISOString().slice(0, 10);
 
 const Signup = () => {

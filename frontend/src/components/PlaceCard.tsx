@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Landmark, Building2, MapPin, Navigation, Phone, Siren, Stethoscope } from "lucide-react";
 import type { Place } from "@/types/api";
 import { cn, telHref } from "@/lib/utils";
+import { formatDistance } from "@/lib/format";
 
 /** "Government" / "Private" chip. Ownership not tagged in the map data reads as "Likely private". */
 export function OwnershipBadge({ place }: { place: Place }) {
@@ -44,7 +45,7 @@ export function PlaceCard({ place, note }: { place: Place; note?: string }) {
           <div className="flex flex-wrap gap-1.5 mt-1.5">
             {place.distanceKm !== null && (
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-soft text-brand">
-                {place.distanceKm} km
+                {formatDistance(place.distanceKm)}
               </span>
             )}
             {isHospital && <OwnershipBadge place={place} />}

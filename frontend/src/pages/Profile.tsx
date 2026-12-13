@@ -1,260 +1,103 @@
-import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FaArrowRight, FaRegIdCard } from "react-icons/fa6";
-import { LiaAllergiesSolid } from "react-icons/lia";
-import { PiCrosshairDuotone } from "react-icons/pi";
-import { Badge } from "@/components/ui/badge"
-import { MdOutlineCoronavirus, MdOutlineHome, MdOutlineLightbulb, MdOutlineLocalHospital, MdOutlinePerson, MdOutlineShield, MdOutlineTimelapse, MdOutlineUploadFile } from "react-icons/md";
-import { RiMedicineBottleLine } from "react-icons/ri";
-import { LucideBellRing, Settings } from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
-import { BottomNav } from "@/components/BottomNav";
-import { api, errorMessage } from "@/lib/api";
-import { initials } from "@/lib/utils";
-import type { ProfileResult } from "@/types/api";
+import { Accessibility, ChevronRight, HeartPulse, House, IdCard, Mail, MapPin, Phone, Pill, Settings, ShieldAlert, Sparkles } from "lucide-react";
+import { Card, ErrorState, HeaderIconLink, InfoRow, LoadingState, Page, PageHeader, SectionLabel } from "@/components/page";
+import { EmergencyContactList, PatientSnapshot } from "@/components/patient";
+import { useProfile } from "@/hooks/queries";
+import { errorMessage } from "@/lib/api";
+import { formatMedications, formatMobility, formatPhone, listOrEmpty, NOT_ADDED } from "@/lib/format";
 
-const NOT_ADDED = "Not added";
+const settingsLink = <HeaderIconLink to="/settings" label="Settings" icon={Settings} />;
 
-const GENDER_LABELS: Record<string, string> = {
-  male: "Male",
-  female: "Female",
-  other: "Other",
-  prefer_not_to_say: "—",
-};
-
-const listOrEmpty = (items: string[]) => (items.length ? items.join(", ") : NOT_ADDED);
-
-/** "+919876543210" -> "+91 98765 43210" */
-const formatPhone = (phone: string) => phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
-
-const Profile: React.FC = () => {
-  const [data, setData] = useState<ProfileResult | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    api.getProfile().then(setData).catch((err) => setError(errorMessage(err)));
-  }, []);
+const Profile = () => {
+  const { data, error, refetch } = useProfile();
 
   if (!data) {
     return (
-      <div className="whole-container flex flex-col justify-center items-center">
-        {error ? <p className="form-error">{error}</p> : <Spinner className="size-12 text-brand" />}
-      </div>
+      <Page>
+        <PageHeader title="Profile" action={settingsLink} />
+        {error ? <ErrorState message={errorMessage(error)} onRetry={() => void refetch()} /> : <LoadingState />}
+      </Page>
     );
   }
 
-  const { user, profile, aadhaar, emergencyContacts } = data;
-  const address = [profile.addressLine1, profile.addressLine2, profile.city, profile.state, profile.pincode]
-    .filter(Boolean)
-    .join(", ");
+  const { user, profile, aadhaar, emergencyContacts, profileCompletion } = data;
+  const address = [profile.addressLine1, profile.addressLine2, profile.city, profile.state, profile.pincode].filter(Boolean).join(", ");
   const area = [profile.district || profile.city, profile.state].filter(Boolean).join(", ");
-  const medications = profile.currentMedications.length
-    ? profile.currentMedications.map((m) => (m.dosage ? `${m.name}(${m.dosage})` : m.name)).join(", ")
-    : NOT_ADDED;
-  const contacts = [...emergencyContacts].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
 
   return (
-    <div className="whole-container">
-      <div className="flex items-center justify-between pb-5">
-        <h1 className="font-semibold text-lg">Profile</h1>
-        <Link
-          to="/settings"
-          aria-label="Settings"
-          className="w-10 h-10 rounded-full bg-card border border-border flex items-center justify-center text-foreground!"
-        >
-          <Settings size={20} />
+    <Page>
+      <PageHeader title="Profile" action={settingsLink} />
+
+      <PatientSnapshot
+        fullName={user.fullName}
+        age={profile.age}
+        gender={profile.gender}
+        bloodGroup={profile.bloodGroup}
+        identityVerified={aadhaar.isVerified}
+        aadhaarMasked={aadhaar.aadhaarMasked}
+      >
+        <Link to="/suggestion" className="text-sm flex items-center gap-1 w-max">
+          View suggested doctors <ChevronRight size={16} />
+        </Link>
+      </PatientSnapshot>
+
+      <div className="grid grid-cols-2 gap-3 mt-3">
+        <div className="rounded-2xl p-4 bg-brand-soft">
+          <p className="text-xs text-muted-foreground">Profile complete</p>
+          <p className="text-2xl font-semibold text-brand">{profileCompletion.percentage}%</p>
+          <div
+            role="progressbar"
+            aria-valuenow={profileCompletion.percentage}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Profile completion"
+            className="mt-2 h-1.5 rounded-full bg-card overflow-hidden"
+          >
+            <div className="h-full bg-brand rounded-full" style={{ width: `${profileCompletion.percentage}%` }} />
+          </div>
+        </div>
+        <Link to="/medical-card" className="rounded-2xl p-4 bg-card border border-border flex flex-col justify-between text-foreground!">
+          <IdCard size={24} className="text-brand" />
+          <span className="font-semibold leading-tight flex items-center justify-between">
+            Medical ID card <ChevronRight size={16} className="text-muted-foreground" />
+          </span>
         </Link>
       </div>
 
-      <div className="bg-white w-full rounded-2xl p-4 mb-5 shadow-md">
-        <div className="flex items-center gap-4">
-          <div className="w-16 h-16 shrink-0 rounded-full bg-brand-soft text-brand text-xl font-semibold flex items-center justify-center">
-            {initials(user.fullName)}
-          </div>
-          <div className="flex flex-col min-w-0 gap-1">
-            <h2 className="font-bold text-lg truncate">{user.fullName}</h2>
-            {aadhaar.isVerified ? (
-              <p className="text-sky-950/40 text-sm flex items-center gap-2">
-                Aadhar: {aadhaar.aadhaarMasked}
-                <Badge className="bg-green-600 text-white rounded-full">Verified</Badge>
-              </p>
-            ) : (
-              <p className="text-sky-950/40 text-sm flex items-center gap-2">
-                Aadhar: Not verified
-                <Link to="/aadhaar"><Badge className="bg-amber-500 text-white rounded-full cursor-pointer">Verify</Badge></Link>
-              </p>
-            )}
-            <Link to="/suggestion" className="text-sky-400 font-medium text-sm flex items-center gap-2 w-max">
-              View Suggestion <FaArrowRight />
-            </Link>
-          </div>
+      <SectionLabel>Health information</SectionLabel>
+      <Card className="divide-y divide-border">
+        <InfoRow icon={<HeartPulse size={18} />} label="Medical conditions">{listOrEmpty(profile.chronicConditions)}</InfoRow>
+        <InfoRow icon={<Pill size={18} />} label="Current medications">{formatMedications(profile.currentMedications)}</InfoRow>
+        <InfoRow icon={<ShieldAlert size={18} />} label="Allergies">{listOrEmpty(profile.allergies)}</InfoRow>
+        {profile.mobilityAid && profile.mobilityAid !== "none" && (
+          <InfoRow icon={<Accessibility size={18} />} label="Mobility">{formatMobility(profile.mobilityAid)}</InfoRow>
+        )}
+      </Card>
+
+      <SectionLabel>Personal details</SectionLabel>
+      <Card className="divide-y divide-border">
+        <InfoRow icon={<House size={18} />} label="Residential address">{address || NOT_ADDED}</InfoRow>
+        <InfoRow icon={<MapPin size={18} />} label="Area">{area || NOT_ADDED}</InfoRow>
+        {user.phone && <InfoRow icon={<Phone size={18} />} label="Mobile">{formatPhone(user.phone)}</InfoRow>}
+        {user.email && <InfoRow icon={<Mail size={18} />} label="Email">{user.email}</InfoRow>}
+      </Card>
+
+      <SectionLabel>Emergency contacts</SectionLabel>
+      <EmergencyContactList contacts={emergencyContacts} />
+
+      <Link
+        to="/assistant"
+        className="mt-6 rounded-2xl p-4 flex items-center gap-4 text-white! bg-linear-to-br from-brand to-brand-strong"
+      >
+        <div className="flex-1">
+          <p className="font-semibold flex items-center gap-2"><Sparkles size={16} /> Health insights</p>
+          <p className="text-sm text-white/80 mt-1">Tips and alerts based on your profile</p>
         </div>
-
-        <div className="grid grid-cols-3 mt-5 pt-4 border-t border-border text-center">
-          <div>
-            <p className="text-sm opacity-60">Age</p>
-            <p className="font-bold text-lg">{profile.age ?? "—"}</p>
-          </div>
-          <div>
-            <p className="text-sm opacity-60">Gender</p>
-            <p className="font-bold text-lg">{profile.gender ? GENDER_LABELS[profile.gender] : "—"}</p>
-          </div>
-          <div>
-            <p className="text-sm opacity-60">Blood Group</p>
-            <p className="font-bold text-lg text-red-600">{profile.bloodGroup && profile.bloodGroup !== "unknown" ? profile.bloodGroup : "—"}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="healthScore grid grid-cols-2 gap-4">
-          <div className="p-3 bg-sky-200 rounded-2xl flex flex-col items-center justify-center">
-            <h3 className="text-sky-950">Profile Complete</h3>
-            <h1 className="text-sky-950 text-4xl font-bold">{data.profileCompletion.percentage}%</h1>
-          </div>
-          <div className="p-3 bg-white shadow-md rounded-2xl flex flex-row items-center">
-               <h3 className="text-sky-400 text-2xl"><FaRegIdCard/></h3>
-                 <h3 className="text-black mx-3 font-bold text-center">Medical ID Card</h3>
-          </div>
-      </div>
-
-      <div className="flex flex-col mt-5">
-        <h3  className="font-bold text-2xl mb-4">Health Information</h3>
-
-        <div className="flex flex-col bg-white shadow-md w-1max h-max  p-3 rounded-2xl">
-          
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineCoronavirus/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md opacity-60">Medical Conditions</h4>
-                <h4 className="text-lg font-bold">{listOrEmpty(profile.chronicConditions)}</h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center  mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><RiMedicineBottleLine/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md opacity-60">Current Medications</h4>
-                <h4 className="text-lg font-bold">{medications}</h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><LiaAllergiesSolid /></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md opacity-60">Allergies</h4>
-                <h4 className="text-lg font-bold">{listOrEmpty(profile.allergies)}</h4>
-            </div>
-          </div>
-
-              <div className="border-t-2">
-                <button className="flex text-xl font-bold text-sky-950 bg-sky-200/50 p-3 w-75 mx-3 mt-5 mb-3 px-9 rounded-xl items-center gap-2 cursor-pointer"> <MdOutlineUploadFile/> Upload/View Reports</button>
-              </div>
-        </div>
-      </div>
-
-
-      <div className="flex flex-col mt-5">
-        <h3  className="font-bold text-2xl mb-4">Personal Details</h3>
-
-        <div className="flex flex-col bg-white shadow-md w-1max h-max  p-3 rounded-2xl">
-          
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineHome/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md opacity-60">Residential Address</h4>
-                <h4 className="text-lg font-bold">{address || NOT_ADDED}</h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center  mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><PiCrosshairDuotone /></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md opacity-60">Area</h4>
-                <h4 className="text-lg font-bold">{area || NOT_ADDED}</h4>
-            </div>
-          </div>
-        </div>
-      </div>  
-
-      
-      <div className="flex flex-col mt-5">
-        <h3  className="font-bold text-2xl mb-4">Emergency Contacts</h3>
-
-        <div className="flex flex-col bg-white shadow-md w-1max h-max  p-3 rounded-2xl">
-          
-          {contacts.length === 0 && <h4 className="text-md opacity-60 mx-3 mb-2">No emergency contacts added</h4>}
-
-          {contacts.map((contact, i) => (
-            <div key={contact.id} className="flex flex-row items-center mb-4">
-              <div className={`flex flex-col mx-3 w-100 ${i < contacts.length - 1 ? "border-b-2 pb-2" : ""}`}>
-                <h4 className="text-md opacity-60">{contact.isPrimary ? "Primary Contact" : "Alternate Contact"}</h4>
-                <h4 className="text-lg font-bold">{contact.name}</h4>
-                <h4 className="text-md opacity-60">{contact.relationship}</h4>
-                <h4 className="text-md opacity-60">{formatPhone(contact.phone)}</h4>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>    
-          
-      <div className="flex flex-col mt-5">
-        <h3  className="font-bold text-2xl mb-4">AI Insights</h3>
-
-        <div className="flex flex-col bg-white shadow-md w-1max h-max  p-3 rounded-2xl"
-         style={{
-          background: "linear-gradient(114deg, rgba(189, 230, 255, 0.48) 0.92%, #FBFBFB 100%)",
-        }}>
-
-                   
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineLightbulb/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Lifestyle Tip: <span className="font-thin"> Reduce sodium intake to help manage hypertension</span></h4>
-            </div>
-          </div>
-                             
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineLocalHospital/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Nearby Hospital: <span className="font-thin"> Apollo Hospital(5km away, 12 beds available)</span></h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlinePerson/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Doctor Suggestion: <span className="font-thin"> Dr. Verma, Cardiologist, is highly rated.</span></h4>
-            </div>
-          </div>
-
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-green-500 mx-3"><LucideBellRing/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold ">Alert Status: <span className="font-thin"> All system normal</span></h4>
-            </div>
-          </div>
-        </div>
-      </div>      
-      
-      <div className="flex flex-row w-full mt-5 gap-3">
-        <button className="flex text-md font-bold bg-white text-stone-500 p-1 px-3 py-3 w-100  mt-5 mb-3  rounded-xl items-center cursor-pointer shadow-md"><MdOutlineShield/> Privacy Controls</button>
-        <button className="flex text-md font-bold bg-white text-stone-500 p-1 px-3 py-3 w-100  mt-5 mb-3  rounded-xl items-center cursor-pointer shadow-md"> <MdOutlineTimelapse/> Update History</button>
-      </div>
-       
-                 
-      {/* bottom spacer */}
-      <div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-      </div>
-      <BottomNav />
-      </div>
-          
-          
+        <span className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
+          <ChevronRight size={20} />
+        </span>
+      </Link>
+    </Page>
   );
 };
 

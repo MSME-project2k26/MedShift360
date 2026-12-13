@@ -1,19 +1,13 @@
-import React, { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useState } from "react";
+import type { ChangeEvent, FormEvent } from "react";
 import { Check, Copy, Pencil, Plus, ShieldCheck, ShieldPlus, Info } from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { BottomNav } from "@/components/BottomNav";
-import { api, errorMessage } from "@/lib/api";
-import type { InsuranceFields, ProfileResult } from "@/types/api";
-
-import "../App.css";
-
-const NOT_ADDED = "Not added";
-
-/** "12345678901234" -> "12-3456-7890-1234" (ABHA card format) */
-const formatAbha = (abha: string) => abha.replace(/^(\d{2})(\d{4})(\d{4})(\d{4})$/, "$1-$2-$3-$4");
+import { Card, EmptyState, ErrorState, LoadingState, Page, PageHeader, SectionLabel } from "@/components/page";
+import { useProfile, useUpdateProfile } from "@/hooks/queries";
+import { errorMessage } from "@/lib/api";
+import { formatAbha, NOT_ADDED } from "@/lib/format";
+import type { InsuranceFields } from "@/types/api";
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -50,24 +44,18 @@ function DetailRow({ label, value, copyLabel }: { label: string; value: string |
 const EMPTY_FORM = { insuranceProvider: "", insurancePolicyNumber: "", abhaNumber: "", pmjayId: "" };
 type FormState = typeof EMPTY_FORM;
 
-const Insurance: React.FC = () => {
-  const [data, setData] = useState<ProfileResult | null>(null);
-  const [loadError, setLoadError] = useState("");
+const Insurance = () => {
+  const { data, error: loadError, refetch } = useProfile();
+  const saveMutation = useUpdateProfile();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
-
-  useEffect(() => {
-    api.getProfile().then(setData).catch((err) => setLoadError(errorMessage(err)));
-  }, []);
 
   if (!data) {
     return (
-      <div className="whole-container flex flex-col justify-center items-center">
-        {loadError ? <p className="form-error">{loadError}</p> : <Spinner className="size-12 text-brand" />}
-        <BottomNav />
-      </div>
+      <Page>
+        <PageHeader title="Insurance" subtitle="Your health cover and government IDs" />
+        {loadError ? <ErrorState message={errorMessage(loadError)} onRetry={() => void refetch()} /> : <LoadingState />}
+      </Page>
     );
   }
 
@@ -81,49 +69,40 @@ const Insurance: React.FC = () => {
       abhaNumber: profile.abhaNumber ?? "",
       pmjayId: profile.pmjayId ?? "",
     });
-    setSaveError("");
+    saveMutation.reset();
     setEditing(true);
   };
 
-  const update = (field: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const update = (field: keyof FormState) => (e: ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [field]: e.target.value }));
 
-  const handleSave = async (e: FormEvent) => {
+  const handleSave = (e: FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setSaveError("");
     // Empty fields clear the value on the server
     const patch = Object.fromEntries(
       Object.entries(form).map(([key, value]) => [key, value.trim() || null]),
     ) as InsuranceFields;
-    try {
-      setData(await api.updateProfile(patch));
-      setEditing(false);
-    } catch (err) {
-      setSaveError(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
+    saveMutation.mutate(patch, { onSuccess: () => setEditing(false) });
   };
 
   return (
-    <div className="whole-container pb-28!">
-      <div className="flex items-center justify-between pb-5">
-        <div>
-          <h1 className="font-semibold text-lg">Insurance</h1>
-          <p className="text-sm text-muted-foreground">Your health cover and government IDs</p>
-        </div>
-        {hasPolicy && (
-          <button
-            type="button"
-            onClick={openEditor}
-            aria-label="Edit insurance"
-            className="w-10 h-10 rounded-full bg-card border border-border flex items-center justify-center cursor-pointer"
-          >
-            <Pencil size={18} />
-          </button>
-        )}
-      </div>
+    <Page>
+      <PageHeader
+        title="Insurance"
+        subtitle="Your health cover and government IDs"
+        action={
+          hasPolicy && (
+            <button
+              type="button"
+              onClick={openEditor}
+              aria-label="Edit insurance"
+              className="w-10 h-10 shrink-0 rounded-full bg-card border border-border flex items-center justify-center cursor-pointer"
+            >
+              <Pencil size={18} />
+            </button>
+          )
+        }
+      />
 
       {hasPolicy ? (
         /* Policy card */
@@ -148,26 +127,23 @@ const Insurance: React.FC = () => {
           <p className="relative font-medium">{user.fullName}</p>
         </div>
       ) : (
-        /* Empty state */
-        <div className="rounded-2xl border-2 border-dashed border-border p-6 flex flex-col items-center text-center">
-          <div className="w-14 h-14 rounded-full bg-brand-soft text-brand flex items-center justify-center">
-            <ShieldPlus size={26} />
-          </div>
-          <p className="font-semibold mt-3">No insurance added</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Add your policy so hospitals can process admissions faster.
-          </p>
-          <button type="button" onClick={openEditor} className="signup-btn flex items-center justify-center gap-2">
-            <Plus size={18} /> Add insurance
-          </button>
-        </div>
+        <EmptyState
+          icon={ShieldPlus}
+          title="No insurance added"
+          text="Add your policy so hospitals can process admissions faster."
+          action={
+            <button type="button" onClick={openEditor} className="signup-btn flex items-center justify-center gap-2">
+              <Plus size={18} /> Add insurance
+            </button>
+          }
+        />
       )}
 
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mt-7 mb-2 px-1">Government health IDs</h2>
-      <section className="bg-card border border-border rounded-2xl p-4 divide-y divide-border">
+      <SectionLabel>Government health IDs</SectionLabel>
+      <Card className="divide-y divide-border">
         <DetailRow label="ABHA number" value={profile.abhaNumber && formatAbha(profile.abhaNumber)} copyLabel="ABHA number" />
         <DetailRow label="PM-JAY ID" value={profile.pmjayId} copyLabel="PM-JAY ID" />
-      </section>
+      </Card>
       {/* Without a policy, the empty-state button already opens the same form */}
       {hasPolicy && !profile.abhaNumber && !profile.pmjayId && (
         <button type="button" onClick={openEditor} className="link-btn text-sm mt-3 px-1">+ Add ABHA / PM-JAY ID</button>
@@ -198,17 +174,16 @@ const Insurance: React.FC = () => {
             <h5 className="inp-txt">PM-JAY ID</h5>
             <Input type="text" value={form.pmjayId} onChange={update("pmjayId")} placeholder="Ayushman Bharat ID" maxLength={30} />
 
-            {saveError && <p className="form-error">{saveError}</p>}
+            {saveMutation.error && <p className="form-error">{errorMessage(saveMutation.error)}</p>}
 
-            <button type="submit" className="signup-btn mt-2!" disabled={saving}>
-              {saving ? "Saving..." : "Save"}
+            <button type="submit" className="signup-btn mt-2!" disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? "Saving..." : "Save"}
             </button>
           </form>
         </DialogContent>
       </Dialog>
 
-      <BottomNav />
-    </div>
+    </Page>
   );
 };
 

@@ -86,6 +86,9 @@ export interface PatientProfile {
   allergies: string[];
   currentMedications: Medication[];
   mobilityAid: string | null;
+  hearingImpaired: boolean;
+  visionImpaired: boolean;
+  livesAlone: boolean;
   abhaNumber: string | null;
   pmjayId: string | null;
   insuranceProvider: string | null;
@@ -111,6 +114,28 @@ export interface ProfileResult {
   aadhaar: AadhaarStatus;
   emergencyContacts: EmergencyContact[];
   profileCompletion: { percentage: number; missingFields: string[] };
+}
+
+/** GET /users/me/medical-summary: compact emergency card for paramedics and admission desks */
+export interface MedicalSummary {
+  patientId: string;
+  fullName: string;
+  age: number | null;
+  gender: Gender | null;
+  isSeniorCitizen: boolean;
+  bloodGroup: string | null;
+  chronicConditions: string[];
+  allergies: string[];
+  currentMedications: Medication[];
+  mobilityAid: string | null;
+  hearingImpaired: boolean;
+  visionImpaired: boolean;
+  livesAlone: boolean;
+  preferredLanguage: string | null;
+  identityVerified: boolean;
+  insurance: { abhaNumber: string | null; pmjayId: string | null; provider: string | null; policyNumber: string | null };
+  primaryEmergencyContact: { name: string; relationship: string; phone: string } | null;
+  generatedAt: string;
 }
 
 export type InsuranceFields = Pick<PatientProfile, "insuranceProvider" | "insurancePolicyNumber" | "abhaNumber" | "pmjayId">;

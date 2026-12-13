@@ -7,8 +7,6 @@ import { initials } from "@/lib/utils";
 import { useThemePreference } from "@/lib/theme";
 import type { ThemePreference } from "@/lib/theme";
 
-import "../App.css";
-
 const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
   { value: "dark", label: "Dark", icon: Moon },

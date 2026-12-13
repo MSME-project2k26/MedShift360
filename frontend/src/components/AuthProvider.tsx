@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { api, SESSION_EXPIRED_EVENT, tokenStore } from "@/lib/api";
 import { AuthContext } from "@/lib/auth";
+import { queryClient } from "@/lib/queryClient";
 import type { AadhaarStatus, AuthResult, User } from "@/types/api";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -11,6 +12,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => {
     tokenStore.clear();
+    // Cached server data belongs to the old session
+    queryClient.clear();
     setUser(null);
     setAadhaar(null);
   }, []);
@@ -35,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clear]);
 
   const signIn = useCallback((result: AuthResult) => {
+    queryClient.clear();
     tokenStore.save(result.tokens);
     setUser(result.user);
     setAadhaar(result.aadhaar ?? { status: "not_started", isVerified: false, aadhaarMasked: null });

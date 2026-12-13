@@ -4,7 +4,6 @@ import { MdOutlineHealthAndSafety, MdOutlineEmail } from "react-icons/md";
 import { Input } from "@/components/ui/input";
 import { RiMessage2Line } from "react-icons/ri";
 import { Eye, EyeOff } from "lucide-react"; // eye icons
-import '../App.css'; // adjust path if needed
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth";

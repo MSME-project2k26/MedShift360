@@ -1,115 +1,162 @@
-import React from "react";
-import { NavLink } from "react-router-dom";
-import { FaRegIdCard } from "react-icons/fa6";
-import { IoHome, IoDocumentText } from "react-icons/io5";
-import { FaUser,FaCapsules, FaHospital } from "react-icons/fa";
-import { MdOutlineLightbulb, MdOutlineLocalHospital, MdOutlinePerson } from "react-icons/md";
+import { useMemo } from "react";
+import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { BellRing, Building2, ChevronRight, CircleCheck, IdCard, Info, Lightbulb, Sparkles, Stethoscope, TriangleAlert } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { Card, ErrorState, LoadingState, Page, PageHeader, SectionLabel } from "@/components/page";
+import { useNearbyHospitals, useProfile, useSuggestedDoctors } from "@/hooks/queries";
+import { errorMessage } from "@/lib/api";
+import { lifestyleTips, profileAlerts } from "@/lib/insights";
+import { useCurrentLocation } from "@/lib/location";
+import { formatDistance } from "@/lib/format";
 
-import { LucideBellRing } from "lucide-react";
-const AiAssistant: React.FC = () => {
+/** One insight line: icon, bold title, text and an optional link */
+function InsightRow({ icon, title, children, to, action }: { icon: ReactNode; title: string; children: ReactNode; to?: string; action?: string }) {
+  return (
+    <div className="flex gap-3 py-3 first:pt-0 last:pb-0">
+      <span className="mt-0.5 shrink-0">{icon}</span>
+      <div className="min-w-0 text-sm">
+        <p className="font-semibold">{title}</p>
+        <div className="text-muted-foreground">{children}</div>
+        {to && action && (
+          <Link to={to} className="inline-flex items-center gap-0.5 mt-1 text-sm">
+            {action} <ChevronRight size={14} />
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
 
+const pending = (text: string) => (
+  <span className="flex items-center gap-1.5">
+    <Spinner className="size-3.5" /> {text}
+  </span>
+);
 
+/** Personal health suggestions built from the patient's profile and live nearby places. */
+const AiAssistant = () => {
+  const { coords, located } = useCurrentLocation();
+  const profileQuery = useProfile();
+  // Same cache keys as Home and Hospitals, so these usually load instantly
+  const hospitalsQuery = useNearbyHospitals(coords ? { ...coords, radiusKm: 10, limit: 10 } : null);
+  const doctorsQuery = useSuggestedDoctors(coords, 10, located);
+
+  const profile = profileQuery.data;
+  const tips = useMemo(() => lifestyleTips(profile?.profile.chronicConditions ?? []), [profile]);
+  const alerts = useMemo(() => (profile ? profileAlerts(profile) : []), [profile]);
+
+  if (!profile) {
+    return (
+      <Page>
+        <PageHeader back title="Health assistant" />
+        {profileQuery.error ? (
+          <ErrorState message={errorMessage(profileQuery.error)} onRetry={() => void profileQuery.refetch()} />
+        ) : (
+          <LoadingState text="Reading your health profile..." />
+        )}
+      </Page>
+    );
+  }
+
+  const nearest = hospitalsQuery.data?.hospitals[0];
+  const suggestion = doctorsQuery.data?.suggestions.find((s) => s.doctors.length > 0);
+  const doctor = suggestion?.doctors[0];
+  const { percentage } = profile.profileCompletion;
 
   return (
-    <div className="whole-container">
-     <div className="flex items-center justify-center-safe mt-2 pb-5">
-          <h1 className="font-bold text-lg left-[3%] relative">Pharmacy</h1>
-           <NavLink to="/profile" className={({ isActive }) => ` w-[50px] h-[50px] rounded-[100px] bg-amber-300 left-[30%] relative flex justify-center items-center text-white transition-colors duration-200 ${isActive ? "text-sky-500" : "text-sky-800/70 hover:text-sky-800" }`}>
-            <p className="text-2xl "><FaUser /></p>
-          </NavLink>
+    <Page>
+      <PageHeader back title="Health assistant" subtitle="Suggestions based on your health profile" />
+
+      {/* Readiness summary */}
+      <div className="relative overflow-hidden rounded-2xl p-5 text-white bg-linear-to-br from-brand to-brand-strong shadow-lg shadow-brand/25">
+        <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/10" />
+        <p className="relative text-sm text-white/80 flex items-center gap-2"><Sparkles size={16} /> Emergency readiness</p>
+        <p className="relative text-4xl font-semibold mt-1">{percentage}%</p>
+        <div className="relative mt-3 h-1.5 rounded-full bg-white/25 overflow-hidden">
+          <div className="h-full bg-[#fff] rounded-full" style={{ width: `${percentage}%` }} />
         </div>
-
-
-        <h3  className="font-bold text-2xl mb-4">Health Score</h3>
-      <div className="healthScore flex gap-6">
-          <div className="w-50 p-3 h-22 bg-sky-200 rounded-2xl flex flex-col items-center">
-            <h3 className="text-sky-950">Health Score</h3>
-            <h1 className="text-sky-950 text-4xl font-bold">88</h1>
-          </div>
-          <div className="w-50 p-3 h-22 bg-white shadow-md rounded-2xl flex flex-row items-center">
-               <h3 className="text-sky-400 text-2xl"><FaRegIdCard/></h3>
-                 <h3 className="text-black mx-3 font-bold text-center">Medical ID Card</h3>
-          </div>
+        <p className="relative text-sm text-white/80 mt-3">
+          {alerts.length ? `${alerts.length} thing${alerts.length > 1 ? "s" : ""} to update before an emergency` : "Your profile is ready for an emergency"}
+        </p>
       </div>
 
-          
-      <div className="flex flex-col mt-5">
-        <h3  className="font-bold text-2xl mb-4">AI Insights</h3>
+      <Link to="/medical-card" className="mt-3 rounded-2xl p-4 bg-card border border-border flex items-center gap-3 text-foreground!">
+        <span className="w-10 h-10 rounded-xl bg-brand-soft text-brand flex items-center justify-center"><IdCard size={20} /></span>
+        <span className="flex-1">
+          <span className="block font-semibold">Medical ID card</span>
+          <span className="block text-xs text-muted-foreground font-normal">Your details for paramedics</span>
+        </span>
+        <ChevronRight size={18} className="text-muted-foreground" />
+      </Link>
 
-        <div className="flex flex-col bg-white shadow-md w-1max h-max  p-3 rounded-2xl"
-         style={{
-          background: "linear-gradient(114deg, rgba(189, 230, 255, 0.48) 0.92%, #FBFBFB 100%)",
-        }}>
+      <SectionLabel>Insights for you</SectionLabel>
+      <Card className="divide-y divide-border bg-linear-to-br from-brand-soft to-card">
+        <InsightRow icon={<Lightbulb size={20} className="text-brand" />} title="Lifestyle tips">
+          <ul className="list-disc pl-4 space-y-1 mt-0.5">
+            {tips.map((tip) => <li key={tip}>{tip}</li>)}
+          </ul>
+        </InsightRow>
 
-                   
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineLightbulb/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Lifestyle Tip: <span className="font-thin"> Reduce sodium intake to help manage hypertension</span></h4>
-            </div>
-          </div>
-                             
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlineLocalHospital/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Nearby Hospital: <span className="font-thin"> Apollo Hospital(5km away, 12 beds available)</span></h4>
-            </div>
-          </div>
+        <InsightRow
+          icon={<Building2 size={20} className="text-brand" />}
+          title="Nearest hospital"
+          to={nearest ? `/hospital/${nearest.id}` : undefined}
+          action="View hospital"
+        >
+          {nearest
+            ? `${nearest.name}, ${nearest.distanceKm !== null ? `${formatDistance(nearest.distanceKm)} away` : "distance unknown"}`
+            : located && !coords
+              ? "Turn on location to find hospitals near you."
+              : hospitalsQuery.isError
+                ? "Could not load hospitals right now."
+                : hospitalsQuery.data
+                  ? "No hospitals found within 10 km."
+                  : pending("Finding the nearest hospital...")}
+        </InsightRow>
 
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-sky-400 mx-3"><MdOutlinePerson/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold">Doctor Suggestion: <span className="font-thin"> Dr. Verma, Cardiologist, is highly rated.</span></h4>
-            </div>
-          </div>
+        <InsightRow
+          icon={<Stethoscope size={20} className="text-brand" />}
+          title="Doctor suggestion"
+          to={doctor ? `/hospital/${doctor.id}` : "/suggestion"}
+          action={doctor ? "View clinic" : "See suggestions"}
+        >
+          {doctor && suggestion
+            ? `${suggestion.specialty.doctorTitle}: ${doctor.name}${doctor.distanceKm !== null ? `, ${formatDistance(doctor.distanceKm)} away` : ""}`
+            : doctorsQuery.isError
+              ? errorMessage(doctorsQuery.error)
+              : doctorsQuery.data
+                ? "No matching clinic found nearby yet."
+                : pending("Matching doctors to your conditions...")}
+        </InsightRow>
+      </Card>
 
-          <div className="flex flex-row items-center mb-4">
-            <h4 className="text-3xl font-bold text-green-500 mx-3"><LucideBellRing/></h4>
-            <div className="flex flex-col mx-3">
-                <h4 className="text-md font-bold ">Alert Status: <span className="font-thin"> All system normal</span></h4>
-            </div>
-          </div>
-        </div>
-      </div>      
-      
+      <SectionLabel>Alerts</SectionLabel>
+      <Card className="divide-y divide-border">
+        {alerts.length === 0 ? (
+          <InsightRow icon={<CircleCheck size={20} className="text-green-600" />} title="All set">
+            Your emergency details are complete.
+          </InsightRow>
+        ) : (
+          alerts.map((a) => (
+            <InsightRow
+              key={a.id}
+              icon={a.tone === "warning" ? <TriangleAlert size={20} className="text-amber-500" /> : <BellRing size={20} className="text-brand" />}
+              title={a.title}
+              to={a.to}
+              action={a.action}
+            >
+              {a.text}
+            </InsightRow>
+          ))
+        )}
+      </Card>
 
-                 
-      {/* bottom spacer */}
-      <div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-                                    <div className="spacer-2"></div>
-      </div>
-      {/* Bottom Navbar */}
-   <div className="flex flex-row w-full fixed h-15 bg-white bottom-0 left-0 justify-around items-center border-t">
-
-        <NavLink to="/home">
-          <IoHome size={22} />
-          <p className="text-xs">Home</p>
-        </NavLink>
-
-        <NavLink to="/insurance">
-          <IoDocumentText size={22} />
-          <p className="text-xs">Insurance</p>
-        </NavLink>
-
-        <NavLink to="/pharmacy">
-          <FaCapsules size={22} />
-          <p className="text-xs">Pharmacy</p>
-        </NavLink>
-
-        <NavLink to="/hospital">
-          <FaHospital size={22} />
-          <p className="text-xs">Hospitals</p>
-        </NavLink>
-
-      </div>
-      </div>
-          
-          
+      <p className="mt-6 text-xs text-muted-foreground flex gap-2">
+        <Info size={14} className="shrink-0 mt-0.5" />
+        These suggestions are general guidance from your profile, not a diagnosis. Please consult a doctor for medical advice.
+      </p>
+    </Page>
   );
 };
 

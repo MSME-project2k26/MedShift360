@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Ambulance, LocateFixed, Phone, RefreshCw, Siren } from "lucide-react";
+import { Ambulance, LocateFixed, Phone, Siren } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import SmallMap, { type MapMarker } from "@/components/ui/smallMap";
-import { BottomNav } from "@/components/BottomNav";
+import { ErrorState, LoadingState, Page, PageHeader } from "@/components/page";
 import { PlaceCard } from "@/components/PlaceCard";
-import { api, errorMessage } from "@/lib/api";
+import { useNearbyHospitals } from "@/hooks/queries";
+import { errorMessage } from "@/lib/api";
 import { useCurrentLocation } from "@/lib/location";
-import type { NearbyHospitals } from "@/types/api";
 
 type Filter = "all" | "government" | "private";
 const FILTERS: { key: Filter; label: string }[] = [
@@ -17,34 +17,18 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "All" },
 ];
 
-const Emergency: React.FC = () => {
+const Emergency = () => {
   const navigate = useNavigate();
-  const { location, retry } = useCurrentLocation();
+  const { location, coords, retry } = useCurrentLocation();
   const [filter, setFilter] = useState<Filter>("all");
   const [emergencyOnly, setEmergencyOnly] = useState(false);
   const [sliderKm, setSliderKm] = useState([10]);
   const [radiusKm, setRadiusKm] = useState(10); // applied when the slider is released
-  const [data, setData] = useState<NearbyHospitals | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
 
-  const coords = location.status === "ready" ? location.coords : null;
-
-  useEffect(() => {
-    if (!coords) return;
-    let cancelled = false;
-    setLoading(true);
-    setError("");
-    api
-      .nearbyHospitals({ ...coords, radiusKm, type: filter, emergencyOnly })
-      .then((result) => !cancelled && setData(result))
-      .catch((err) => !cancelled && setError(errorMessage(err)))
-      .finally(() => !cancelled && setLoading(false));
-    return () => {
-      cancelled = true;
-    };
-  }, [coords, radiusKm, filter, emergencyOnly, reloadKey]);
+  // Previous results stay on screen while a new filter loads
+  const { data, isFetching, error, refetch } = useNearbyHospitals(
+    coords ? { ...coords, radiusKm, type: filter, emergencyOnly } : null,
+  );
 
   const markers = useMemo<MapMarker[]>(
     () =>
@@ -53,12 +37,11 @@ const Emergency: React.FC = () => {
   );
 
   return (
-    <div className="whole-container pb-28!">
-      <h1 className="text-xl font-semibold">Hospitals near you</h1>
-      <p className="text-sm text-muted-foreground">Live government and private hospitals around you</p>
+    <Page>
+      <PageHeader title="Hospitals near you" subtitle="Live government and private hospitals around you" />
 
       {/* Emergency actions */}
-      <div className="mt-4 rounded-2xl p-4 bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/50">
+      <div className="rounded-2xl p-4 bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/50">
         <p className="font-semibold flex items-center gap-2">
           <Siren size={18} className="text-red-600" /> Medical emergency?
         </p>
@@ -68,7 +51,7 @@ const Emergency: React.FC = () => {
           </a>
           <button
             type="button"
-            onClick={() => navigate("/AmbulanceBooking")}
+            onClick={() => navigate("/ambulance")}
             className="h-11 rounded-xl bg-white dark:bg-red-950 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-900 font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <Ambulance size={16} /> Book ambulance
@@ -76,22 +59,9 @@ const Emergency: React.FC = () => {
         </div>
       </div>
 
-      {location.status === "locating" && (
-        <div className="mt-10 flex flex-col items-center gap-3 text-muted-foreground">
-          <Spinner className="size-10 text-brand" />
-          <p className="text-sm">Finding your location...</p>
-        </div>
-      )}
+      {location.status === "locating" && <LoadingState text="Finding your location..." className="mt-10" />}
 
-      {location.status === "error" && (
-        <div className="mt-6 rounded-2xl p-4 bg-muted text-center">
-          <LocateFixed className="mx-auto text-brand" />
-          <p className="text-sm mt-2">{location.message}</p>
-          <button type="button" onClick={retry} className="mt-3 px-4 h-10 rounded-xl bg-brand text-white text-sm font-semibold cursor-pointer">
-            Try again
-          </button>
-        </div>
-      )}
+      {location.status === "error" && <ErrorState icon={LocateFixed} message={location.message} onRetry={retry} />}
 
       {coords && (
         <>
@@ -136,27 +106,12 @@ const Emergency: React.FC = () => {
 
           {/* Results */}
           <div className="mt-5 flex flex-col gap-3">
-            {loading && !data && (
-              <div className="py-8 flex justify-center">
-                <Spinner className="size-10 text-brand" />
-              </div>
-            )}
-            {error && (
-              <div className="rounded-2xl p-4 bg-muted text-center">
-                <p className="text-sm">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => setReloadKey((k) => k + 1)}
-                  className="mt-3 inline-flex items-center gap-1.5 px-4 h-10 rounded-xl bg-brand text-white text-sm font-semibold cursor-pointer"
-                >
-                  <RefreshCw size={15} /> Try again
-                </button>
-              </div>
-            )}
+            {isFetching && !data && <LoadingState className="mt-4" />}
+            {error && !isFetching && <ErrorState message={errorMessage(error)} onRetry={() => void refetch()} className="mt-0" />}
             {data && !error && (
               <>
                 <p className="text-xs text-muted-foreground flex items-center gap-2">
-                  {loading && <Spinner className="size-3.5" />}
+                  {isFetching && <Spinner className="size-3.5" />}
                   {data.hospitals.length
                     ? `Nearest ${data.hospitals.length} of ${data.counts[filter]} hospitals within ${data.radiusKm} km`
                     : `No hospitals found within ${data.radiusKm} km. Try a larger distance.`}
@@ -181,8 +136,7 @@ const Emergency: React.FC = () => {
         </>
       )}
 
-      <BottomNav />
-    </div>
+    </Page>
   );
 };
 

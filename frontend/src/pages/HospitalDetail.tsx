@@ -1,74 +1,28 @@
-import React, { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Accessibility, ArrowLeft, BedDouble, Clock, Globe, Mail, MapPin, Navigation, Phone, Siren, Stethoscope, Building2 } from "lucide-react";
-import { Spinner } from "@/components/ui/spinner";
+import { useParams } from "react-router-dom";
+import { Accessibility, BedDouble, Clock, Globe, Mail, MapPin, Navigation, Phone, Siren, Stethoscope, Building2 } from "lucide-react";
 import SmallMap from "@/components/ui/smallMap";
-import { BottomNav } from "@/components/BottomNav";
+import { BackButton, Card, ErrorState, InfoRow, LoadingState, Page } from "@/components/page";
 import { EmergencyBadge, OwnershipBadge } from "@/components/PlaceCard";
-import { telHref } from "@/lib/utils";
-import { api, errorMessage } from "@/lib/api";
+import { useHospital } from "@/hooks/queries";
+import { errorMessage } from "@/lib/api";
+import { formatDistance, prettify } from "@/lib/format";
 import { useCurrentLocation } from "@/lib/location";
-import type { HospitalDetailResult } from "@/types/api";
-
-/** "multi speciality" / "cardiac_surgery" -> "Multi speciality" / "Cardiac surgery" */
-const prettify = (value: string) => {
-  const text = value.trim().replace(/_/g, " ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
+import { telHref } from "@/lib/utils";
 
 const KIND_LABEL = { hospital: "Hospital", clinic: "Clinic", doctor: "Doctor's clinic", dentist: "Dental clinic" };
 
-function InfoRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
-  return (
-    <div className="flex gap-3 py-3 first:pt-0 last:pb-0">
-      <span className="text-brand mt-0.5">{icon}</span>
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <div className="text-sm font-medium wrap-break-word">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-const HospitalDetail: React.FC = () => {
+const HospitalDetail = () => {
   const { id = "" } = useParams();
-  const navigate = useNavigate();
-  const { location } = useCurrentLocation();
-  const [data, setData] = useState<HospitalDetailResult | null>(null);
-  const [error, setError] = useState("");
-
+  const { coords, located } = useCurrentLocation();
   // Wait for the location fix (or its failure) so the distance can be shown
-  const from = location.status === "ready" ? location.coords : null;
-  const located = location.status !== "locating";
-
-  useEffect(() => {
-    if (!located) return;
-    let cancelled = false;
-    api
-      .hospital(id, from)
-      .then((result) => !cancelled && setData(result))
-      .catch((err) => !cancelled && setError(errorMessage(err)));
-    return () => {
-      cancelled = true;
-    };
-  }, [id, from, located]);
-
-  const back = (
-    <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-1 text-sm text-brand cursor-pointer">
-      <ArrowLeft size={16} /> Back
-    </button>
-  );
+  const { data, error, refetch } = useHospital(id, coords, located);
 
   if (!data) {
     return (
-      <div className="whole-container">
-        {back}
-        <div className="mt-16 flex flex-col items-center gap-3 text-center">
-          {error ? <p className="form-error">{error}</p> : <Spinner className="size-12 text-brand" />}
-        </div>
-        <BottomNav />
-      </div>
+      <Page>
+        <BackButton />
+        {error ? <ErrorState message={errorMessage(error)} onRetry={() => void refetch()} /> : <LoadingState />}
+      </Page>
     );
   }
 
@@ -76,8 +30,8 @@ const HospitalDetail: React.FC = () => {
   const phones = h.phone ? h.phone.split(/[;,/]/).map((p) => p.trim()).filter(Boolean) : [];
 
   return (
-    <div className="whole-container pb-28!">
-      {back}
+    <Page>
+      <BackButton />
 
       <div className="mt-4 flex gap-3">
         <span className="w-14 h-14 shrink-0 rounded-2xl bg-brand-soft text-brand flex items-center justify-center">
@@ -116,8 +70,8 @@ const HospitalDetail: React.FC = () => {
 
       <SmallMap center={h.location} className="mt-4" />
 
-      <div className="mt-4 rounded-2xl bg-card border border-border p-4 divide-y divide-border">
-        <InfoRow icon={<MapPin size={18} />} label={h.distanceKm !== null ? `Address · ${h.distanceKm} km away` : "Address"}>
+      <Card className="mt-4 divide-y divide-border">
+        <InfoRow icon={<MapPin size={18} />} label={h.distanceKm !== null ? `Address · ${formatDistance(h.distanceKm)} away` : "Address"}>
           {h.address || [h.district, h.state, h.pincode].filter(Boolean).join(", ") || "Not listed"}
         </InfoRow>
         {phones.length > 0 && (
@@ -169,7 +123,7 @@ const HospitalDetail: React.FC = () => {
           </InfoRow>
         )}
         {h.operator && <InfoRow icon={<Building2 size={18} />} label="Run by">{h.operator}</InfoRow>}
-      </div>
+      </Card>
 
       {h.description && <p className="mt-4 text-sm text-muted-foreground">{h.description}</p>}
 
@@ -180,8 +134,7 @@ const HospitalDetail: React.FC = () => {
         confirm before visiting.
       </p>
 
-      <BottomNav />
-    </div>
+    </Page>
   );
 };
 
